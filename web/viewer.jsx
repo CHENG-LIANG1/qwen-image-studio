@@ -1,3 +1,4 @@
+import { t, language } from "./locale";
 import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen";
@@ -36,33 +37,33 @@ function Details({ image, inputs, inspect, close, actions }) {
   return (
     <section
       className="photo-details"
-      aria-label="作品详情"
+      aria-label={t("作品详情")}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="row">
-        <strong>作品详情</strong>
-        <button aria-label="收起详情" onClick={close}>
+        <strong>{t("作品详情")}</strong>
+        <button aria-label={t("收起详情")} onClick={close}>
           <X />
         </button>
       </div>
       {image.prompt && (
         <>
-          <h3>提示词</h3>
+          <h3>{t("提示词")}</h3>
           <p>{image.prompt}</p>
           <button
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(image.prompt);
-                setStatus("已复制");
+                setStatus(t("已复制"));
               } catch {
-                setStatus("请手动复制");
+                setStatus(t("请手动复制"));
               }
             }}
           >
-            {status === "已复制" ? <Check /> : <Copy />}
-            {status || "复制提示词"}
+            {status === t("已复制") ? <Check /> : <Copy />}
+            {status || t("复制提示词")}
           </button>
         </>
       )}
@@ -70,29 +71,34 @@ function Details({ image, inputs, inspect, close, actions }) {
       <dl>
         {image.size && (
           <>
-            <dt>尺寸</dt>
+            <dt>{t("尺寸")}</dt>
             <dd>{image.size.replace("x", " × ")}</dd>
           </>
         )}
         {image.created > 0 && (
           <>
-            <dt>创建时间</dt>
+            <dt>{t("创建时间")}</dt>
             <dd>
-              {new Date(image.created).toLocaleString("zh-CN", {
-                hour12: false,
-              })}
+              {new Date(image.created).toLocaleString(
+                language === "en" ? "en-US" : "zh-CN",
+                {
+                  hour12: false,
+                },
+              )}
             </dd>
           </>
         )}
         {image.duration > 0 && (
           <>
-            <dt>生成耗时</dt>
-            <dd>{(image.duration / 1000).toFixed(1)} 秒</dd>
+            <dt>{t("生成耗时")}</dt>
+            <dd>
+              {(image.duration / 1000).toFixed(1)} {t("秒")}
+            </dd>
           </>
         )}
         {image.split > 0 && (
           <>
-            <dt>上下组合</dt>
+            <dt>{t("上下组合")}</dt>
             <dd>
               {image.split}% / {100 - image.split}%
             </dd>
@@ -101,11 +107,12 @@ function Details({ image, inputs, inspect, close, actions }) {
       </dl>
       {inputs.length > 0 && (
         <>
-          <h3>与参考图对比</h3>
+          <h3>{t("与参考图对比")}</h3>
           <div className="source-list">
             {inputs.map((source, n) => (
               <button key={n} onClick={() => inspect(n)}>
-                <img src={source.src} alt="" />图 {n + 1}
+                <img src={source.src} alt="" />
+                {t("图")} {n + 1}
               </button>
             ))}
           </div>
@@ -150,7 +157,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
     () =>
       images.map((image) => ({
         src: image.src,
-        alt: image.prompt || "参考图",
+        alt: image.prompt || t("参考图"),
       })),
     [images],
   );
@@ -191,11 +198,11 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
         zoomInMultiplier: 1.5,
       }}
       labels={{
-        Close: "关闭",
-        Next: "下一张",
-        Previous: "上一张",
-        "Enter Fullscreen": "全屏",
-        "Exit Fullscreen": "退出全屏",
+        Close: t("关闭"),
+        Next: t("下一张"),
+        Previous: t("上一张"),
+        "Enter Fullscreen": t("全屏"),
+        "Exit Fullscreen": t("退出全屏"),
       }}
       toolbar={{
         buttons: [
@@ -209,8 +216,8 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
           </div>,
           <button
             key="detail"
-            title="作品详情"
-            aria-label="作品详情"
+            title={t("作品详情")}
+            aria-label={t("作品详情")}
             aria-pressed={details}
             onClick={() => {
               toggle(false);
@@ -222,8 +229,8 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
           before && (
             <button
               key="compare"
-              aria-label="原图对比"
-              title="原图对比"
+              aria-label={t("原图对比")}
+              title={t("原图对比")}
               aria-pressed={compare}
               onClick={() => {
                 if (compare) toggle(false);
@@ -236,20 +243,23 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
           !compare && (
             <div className="scale-tools" key="zoomTools">
               <button
-                aria-label="缩小"
+                aria-label={t("缩小")}
                 disabled={scale <= 1}
                 onClick={() => zoom.current?.zoomOut()}
               >
                 <Minus />
               </button>
               <button
-                aria-label="适应窗口"
-                title="适应窗口"
+                aria-label={t("适应窗口")}
+                title={t("适应窗口")}
                 onClick={() => zoom.current?.changeZoom(1)}
               >
                 {Math.round(scale * 100)}%
               </button>
-              <button aria-label="放大" onClick={() => zoom.current?.zoomIn()}>
+              <button
+                aria-label={t("放大")}
+                onClick={() => zoom.current?.zoomIn()}
+              >
                 <Plus />
               </button>
             </div>
@@ -257,7 +267,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
           <button
             className="viewer-edit"
             key="edit"
-            aria-label="继续修改"
+            aria-label={t("继续修改")}
             disabled={busy}
             onClick={() => {
               close();
@@ -265,14 +275,14 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
             }}
           >
             <PencilLine />
-            <span>继续修改</span>
+            <span>{t("继续修改")}</span>
           </button>,
           <a
             key="save"
             href={current.src}
             download={downloadName(current, index)}
-            aria-label="下载"
-            title="下载"
+            aria-label={t("下载")}
+            title={t("下载")}
           >
             <Download />
           </a>,
@@ -312,14 +322,16 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                   if (e.key !== "Escape") e.stopPropagation();
                 }}
               >
-                <img src={current.src} alt="生成结果" />
-                <img src={before.src} alt={"图 " + (source + 1)} />
-                <span>图 {source + 1}</span>
-                <span>结果</span>
+                <img src={current.src} alt={t("生成结果")} />
+                <img src={before.src} alt={t("图 ") + (source + 1)} />
+                <span>
+                  {t("图")} {source + 1}
+                </span>
+                <span>{t("结果")}</span>
                 <i />
                 <input
                   type="range"
-                  aria-label="对比分界"
+                  aria-label={t("对比分界")}
                   value={divider}
                   min="0"
                   max="100"
@@ -337,7 +349,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                   <button
                     key={n}
                     aria-current={index === n}
-                    aria-label={"查看第 " + (n + 1) + " 张"}
+                    aria-label={t("查看第 ") + (n + 1) + t(" 张")}
                     onClick={() => setIndex(n)}
                   >
                     <img loading="lazy" alt="" src={image.src} />

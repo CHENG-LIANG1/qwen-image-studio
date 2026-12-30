@@ -1,9 +1,14 @@
 # Qwen Image Studio
 
+Open **设置 → 界面语言 → English** to switch the interface. Settings also control the default mode, send shortcut, text size and response style. The local assistant summarizes earlier turns as the context fills. Open **Settings → Conversation memory** to inspect or clear the summary without deleting the original chat.
+
 在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、Radix UI 和 Lucide，图片由本机 stable-diffusion.cpp 生成，文字和看图问答由 llama.cpp 加载 Qwen3-VL-8B-Instruct 执行。
 
 - 默认自动判断聊天、生图或改图，也可在输入框切换到「聊天」或「绘图」。Enter 发送，Shift + Enter 换行。回答支持流式显示、中断、Markdown、引用和转为绘图提示词。
-- 当前对话最多带入最近 16 轮、约 3600 字符的历史片段。长内容会截断。看图问答一次最多输入 4 张，本地缩放至长边 672 像素以内。切换对话后使用各自的历史。
+- 在左下角「设置」切换简体中文和 English，调整新对话默认模式、发送快捷键、对话字号和回答风格。可编辑旧问题后另发一轮，或重新回答。
+- 问答模型使用 8192 token 窗口，预留 1400 token 用于回复。服务端使用模型分词器估算文本用量，为参考图和模板预留空间。接近上限时自动将早期对话合并为滚动摘要，完整原文保存在当前浏览器。可在设置中查看或清除摘要。摘要可能漏掉细节，重发关键要求可提高准确性。单条输入过长时仍需要缩短。
+- 模型切换、加载和压缩期间显示当前阶段与计时。服务没有返回总量时使用动态进度条。
+- 看图问答一次最多输入 4 张，本地缩放至长边 672 像素以内。切换对话后使用各自的历史。
 - 按对话保存创作版本，支持搜索、重命名、删除和草稿恢复。
 - 支持上传、拖放和粘贴 PNG、JPEG、WebP。Google Photos 中请复制图片本身，分享页链接不能直接导入。
 - 多图参考会提交全部输入。两张图片可切换到上下组合，分别调整缩放和位置，预览后将拼合底图作为单张参考图提交。模型可能改变细节。

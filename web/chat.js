@@ -81,29 +81,47 @@ export function latest(turns) {
     if (row.inputs?.length) return row.inputs[0];
   }
 }
-export async function converse(text, turns, refs, mode, signal, onText) {
+export async function converse(
+  text,
+  turns,
+  refs,
+  mode,
+  signal,
+  onText,
+  memory,
+  onStage,
+  language,
+  style,
+) {
   const auto = mode === "AUTO";
   const instruction =
     "你是本地中文助手，按用户语言直接回答，结合当前对话，区分已经完成的作品和讨论中的方案。不要虚构你看到的内容。";
   const routing = auto
     ? `第一行必须单独输出 CHAT、DRAW 或 EDIT，再换行输出正文。绝大多数请求是 CHAT，包括提问、讨论、问候、写作、记忆、提供方案、评价图片、写提示词。CHAT 正文直接回答用户。只有用户要求实际创作一幅新图或直接给出了画面描述时才选 DRAW。用户要求修改现有图才选 EDIT。DRAW 或 EDIT 的正文只写可直接执行的中文绘图提示词，结合上文还原用户选定的具体方案并保留细节，不要加前言。没有图可修改时先 CHAT 询问。`
     : "仅作文字回答，不要输出路由标识。";
-  const messages = [{ role: "system", content: instruction + routing }];
-  let budget = 3600;
-  const past = [];
-  for (const row of turns.slice(-16).reverse()) {
-    const prompt = row.prompt.slice(0, 700);
-    const answer = (
-      row.answer || "已生成图片：" + (row.renderPrompt || row.prompt)
-    ).slice(0, 1400);
-    if (budget < prompt.length + answer.length) break;
-    past.unshift(
-      { role: "user", content: prompt },
-      { role: "assistant", content: answer },
+  const messages = [
+    {
+      role: "system",
+      content:
+        instruction +
+        routing +
+        (style === "brief"
+          ? "文字回复保持简短。"
+          : style === "detail"
+            ? "回答问题时给出详细解释及例子。"
+            : ""),
+    },
+  ];
+  for (const row of turns.slice(memory?.ids.length || 0)) {
+    messages.push(
+      { role: "user", content: row.prompt },
+      {
+        role: "assistant",
+        content:
+          row.answer || "已生成图片：" + (row.renderPrompt || row.prompt),
+      },
     );
-    budget -= prompt.length + answer.length;
   }
-  messages.push(...past);
   const recent = latest(turns);
   const inputs = refs.length
     ? refs
@@ -124,7 +142,7 @@ export async function converse(text, turns, refs, mode, signal, onText) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal,
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages, prior: memory?.summary, language }),
   });
   if (!response.ok) throw Error((await response.text()) || "问答服务未就绪");
   let pending = "",
@@ -143,7 +161,14 @@ export async function converse(text, turns, refs, mode, signal, onText) {
         continue;
       }
       const event = JSON.parse(line.slice(6));
-      if (event.error) throw Error("模型响应中断");
+      if (event.error)
+        throw Error(
+          typeof event.error === "string" ? event.error : "模型响应中断",
+        );
+      if (event.studio) {
+        await onStage(event.studio);
+        continue;
+      }
       output += event.choices?.[0]?.delta?.content || "";
       if (!auto || /^\s*CHAT\s/i.test(output))
         onText(auto ? output.replace(/^\s*CHAT\s*/i, "") : output);

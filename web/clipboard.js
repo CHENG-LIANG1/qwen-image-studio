@@ -1,6 +1,7 @@
+import { t } from "./locale";
 export const imageTypes = ["image/jpeg", "image/png", "image/webp"];
-const hint =
-  "请在 Google Photos 中打开大图，右键选择「复制图片」，再回到这里粘贴。";
+const hint = () =>
+  t("请在 Google Photos 中打开大图，右键选择「复制图片」，再回到这里粘贴。");
 
 function imageSource(value) {
   if (!value || /\s/.test(value)) return false;
@@ -44,7 +45,7 @@ export function sources(html, uri, text) {
 }
 export async function resolveImage(value) {
   if (typeof value !== "string" && value !== null) return value;
-  if (!value) throw Error("复制的是相册页面链接。" + hint);
+  if (!value) throw Error(t("复制的是相册页面链接。") + hint());
   try {
     const response = await fetch(value, {
       credentials: "omit",
@@ -57,7 +58,7 @@ export async function resolveImage(value) {
     if (!imageTypes.includes(blob.type)) throw Error();
     return blob;
   } catch {
-    throw Error("图片地址无法直接读取。" + hint);
+    throw Error(t("图片地址无法直接读取。") + hint());
   }
 }
 export function pasteImages(data) {

@@ -2197,3 +2197,184 @@ header .more {
 .prose th {
   background: #252629;
 }
+.prefs-link {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.prefs-link button {
+  width: 100%;
+  color: #c4c5ca;
+}
+.prefs-overlay {
+  z-index: 90;
+}
+.preferences.decision {
+  width: min(480px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  z-index: 91;
+  background: #202123;
+}
+.preferences svg,
+.memory-button svg,
+.codebox svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+.prefs-title,
+.preferences label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.prefs-title {
+  justify-content: space-between;
+}
+.preferences label {
+  min-height: 52px;
+  border-bottom: 1px solid #333539;
+}
+.preferences select {
+  margin-left: auto;
+  background: #2d2f33;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  max-width: 58%;
+}
+.preferences p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.prefs-memory {
+  padding-top: 20px;
+}
+.prefs-memory b {
+  font-weight: 500;
+}
+.prefs-memory small {
+  margin-left: auto;
+}
+.prefs-memory summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.prefs-memory details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prefs-memory button {
+  font-size: 13px;
+  color: #ffafa2;
+}
+.memory-button {
+  color: var(--accent);
+  font-size: 12px;
+}
+.workspace :is(.question p, .prose) {
+  font-size: var(--chat-size);
+}
+.chat-status [data-slot="progress"] {
+  margin: 6px 0 1px;
+  height: 3px;
+}
+.chat-status .stop {
+  margin-left: 0;
+}
+.thinking time {
+  font-variant-numeric: tabular-nums;
+}
+.codebox {
+  background: #252629;
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 12px 0;
+}
+.codebox button {
+  margin-left: auto;
+  font-size: 12px;
+  color: #ddd;
+}
+.codebox pre {
+  margin: 0;
+  background: #111214;
+  border-radius: 0;
+}
+:lang(en) .comparing .answer button:after {
+  content: "Result";
+}
+:lang(en) .comparing .answer .before-image:after {
+  content: "Original";
+}
+@media (max-width: 759px) {
+  .memory-button span {
+    display: none;
+  }
+  .preferences.decision {
+    padding: 18px;
+  }
+  .preferences label {
+    font-size: 13px;
+  }
+  .thinking .row {
+    gap: 6px;
+  }
+  .thinking strong {
+    font-size: 13px;
+  }
+  .thinking button {
+    padding: 6px;
+  }
+  .library .bulk {
+    flex-wrap: wrap;
+  }
+  .library .bulk button {
+    font-size: 11px;
+  }
+  .ideas button {
+    white-space: normal;
+  }
+  .model {
+    display: none;
+  }
+}
+.memory-gauge {
+  height: 5px;
+  background: #3a3b3f;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.memory-gauge div {
+  height: 100%;
+  background: var(--accent);
+}
+html:lang(en) .shape {
+  max-width: 110px;
+}
+html:lang(en) .crop-fields label {
+  grid-template-columns: 75px 1fr 35px;
+}
+html:lang(en) .crop-fields label input {
+  min-width: 0;
+}
+html:lang(en) .inspect-actions button {
+  white-space: normal;
+}
+.preferences select:focus-visible,
+.preferences button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 420px) {
+  html:lang(en) .library .filters button {
+    padding: 6px;
+  }
+  html:lang(en) .library .views button {
+    padding: 5px;
+  }
+  html:lang(en) .crop-fields label {
+    grid-template-columns: 62px 1fr 28px;
+    gap: 3px;
+  }
+}

@@ -1,3 +1,4 @@
+import { t } from "./locale";
 import { Children } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Ellipsis } from "lucide-react";
@@ -53,19 +54,19 @@ export function Decision({ config, finish }) {
           >
             {editing && (
               <input
-                aria-label="对话名称"
+                aria-label={t("对话名称")}
                 maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             )}
             <div className="row">
-              <Dialog.Close type="button">取消</Dialog.Close>
+              <Dialog.Close type="button">{t("取消")}</Dialog.Close>
               <button
                 className={editing ? "save" : "danger"}
                 disabled={editing && !name.trim()}
               >
-                {editing ? "保存" : "删除"}
+                {editing ? t("保存") : t("删除")}
               </button>
             </div>
           </form>

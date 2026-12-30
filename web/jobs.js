@@ -1,3 +1,4 @@
+import { t } from "./locale";
 export async function request(path, options) {
   const response = await fetch("/sdcpp/v1/" + path, {
     ...options,
@@ -6,7 +7,7 @@ export async function request(path, options) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw Object.assign(
-      new Error(data.error?.message || "服务请求失败 " + response.status),
+      new Error(data.error?.message || t("服务请求失败 ") + response.status),
       { status: response.status },
     );
   return data;

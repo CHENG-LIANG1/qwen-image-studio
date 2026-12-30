@@ -19,3 +19,6 @@
 !/web/viewer.jsx
 !/chat-server.mjs
 !/web/chat.js
+
+!/web/locale.js
+!/web/settings.jsx

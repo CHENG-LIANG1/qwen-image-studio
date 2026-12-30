@@ -1,3 +1,4 @@
+import { t } from "./locale";
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open("qwen-studio", 1);
   req.onupgradeneeded = () =>
@@ -51,14 +52,15 @@ export async function exactImage(src, size) {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, width, height);
   const result = canvas.toDataURL("image/png");
-  if (result === "data:,") throw Error("图片尺寸超出浏览器限制");
+  if (result === "data:,") throw Error(t("图片尺寸超出浏览器限制"));
   return result;
 }
 
 export async function removeConversation(rows) {
   const tx = (await db).transaction("images", "readwrite");
   const store = tx.objectStore("images");
-  for (const { id } of rows) {
+  for (const { id, thread } of rows) {
+    store.delete("memory:" + (thread || id));
     if (initial.some((image) => image.id === id))
       store.put({ id, removed: true });
     else store.delete(id);

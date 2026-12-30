@@ -1,3 +1,6 @@
+import { t, language, setLanguage } from "./locale";
+import { SettingsDialog } from "./settings";
+import { Settings2, Brain } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { route, latest, converse, unload } from "./chat";
@@ -58,11 +61,12 @@ import { Progress } from "./progress";
 import { submit, request, time, stages } from "./jobs";
 import { library, initial, asData } from "./library";
 
-const dateLabel = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
+const dateLabel = () =>
+  new Intl.DateTimeFormat(language === "en" ? "en-US" : "zh-CN", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 
 const sizes = [
   "768x768",
@@ -74,26 +78,76 @@ const sizes = [
   "512x512",
   "1024x1024",
 ];
+function CodeBlock({ children }) {
+  const [copied, copy] = useState(false);
+  const ref = useRef(null);
+  return (
+    <div className="codebox">
+      <button
+        title={t("复制回答")}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(ref.current.innerText);
+            copy(true);
+            setTimeout(() => copy(false), 2000);
+          } catch {}
+        }}
+      >
+        <Copy />
+        {copied ? t("已复制") : language === "en" ? "Copy code" : "复制代码"}
+      </button>
+      <pre ref={ref}>{children}</pre>
+    </div>
+  );
+}
 function Thinking({ job }) {
-  if (job.chat)
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((i) => i + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const elapsed = <time>{time(Math.max(0, Date.now() - job.localStart))}</time>;
+  if (job.chat) {
+    const labels = {
+      loading: t("加载 Qwen3-VL 8B"),
+      checking: t("连接问答模型"),
+      budget: t("计算上下文用量"),
+      summary: t("压缩早期对话"),
+      summarized: t("摘要已保存"),
+      context: job.auto ? t("识别请求类型") : t("读取上下文"),
+    };
+    const phase = job.phase || {};
+    const label = job.answer
+      ? t("正在回答")
+      : labels[phase.stage] || t("准备问答模型");
+    const pct =
+      phase.total > 1
+        ? Math.floor((phase.completed * 100) / phase.total)
+        : null;
     return (
       <section className="thinking chat-status">
         <div className="row">
           <Activity />
-          <strong>
-            {job.answer
-              ? "正在回答"
-              : job.auto
-                ? "正在理解请求"
-                : "正在准备回答"}
-          </strong>
+          <strong>{label}</strong>
+          {phase.stage === "summary" && (
+            <small>
+              {Math.min(phase.total, phase.completed + 1)} / {phase.total}
+            </small>
+          )}
+          {elapsed}
           <ComposerPrimitive.Cancel className="stop">
             <Square size={12} fill="currentColor" />
-            中断
+            {t("中断")}
           </ComposerPrimitive.Cancel>
         </div>
+        <Progress
+          aria-label={label}
+          className={pct == null ? "pending" : ""}
+          value={pct}
+        />
       </section>
     );
+  }
   const p = job.progress || {},
     steps = p.unit === "steps" && p.total > 0;
   const percent =
@@ -106,41 +160,58 @@ function Thinking({ job }) {
         <Activity size={17} />
         <strong>
           {job.stopping || job.cancel_requested
-            ? "已请求中断，等待模型停止"
-            : stages[p.stage] || "提交任务"}
+            ? t("已请求中断，等待模型停止")
+            : t(stages[p.stage]) || job.phase || t("提交绘图任务")}
         </strong>
+        {percent !== null && !steps && <span>{percent}%</span>}
         {steps && (
           <span>
-            第 {p.completed || 0} / {p.total} 步 · {percent}%
+            {t("第")} {p.completed || 0} / {p.total} {t("步 ·")} {percent}%
           </span>
         )}
-        {job.queue_position > 0 && <span>队列位置 {job.queue_position}</span>}
+        {job.queue_position > 0 && (
+          <span>
+            {t("队列位置")} {job.queue_position}
+          </span>
+        )}
         <time>{time(Math.max(0, Date.now() - job.localStart))}</time>
         <ComposerPrimitive.Cancel
           className="stop"
           disabled={!job.id || job.stopping || job.cancel_requested}
         >
           <Square size={12} fill="currentColor" />
-          中断
+          {t("中断")}
         </ComposerPrimitive.Cancel>
       </div>
       <Progress
-        aria-label={steps ? "采样进度" : "阶段进度"}
+        aria-label={steps ? t("采样进度") : t("阶段进度")}
         className={percent === null ? "pending" : ""}
         value={percent}
       />
       <details open>
-        <summary>Thinking · 处理记录</summary>
+        <summary>{t("Thinking · 处理记录")}</summary>
         <div className="trace">
-          {job.trace?.join("  →  ") || "正在连接本机模型"}
+          {job.trace?.map(t).join("  →  ") || t("正在连接本机模型")}
         </div>
       </details>
     </section>
   );
 }
 function Studio() {
+  const [prefs, configure] = useState(() =>
+    JSON.parse(localStorage.getItem("studioPrefs") || "{}"),
+  );
+  const [settings, showSettings] = useState(false);
+  const [memories, setMemories] = useState({});
+  function updatePrefs(changes) {
+    const next = { ...prefs, ...changes };
+    localStorage.setItem("studioPrefs", JSON.stringify(next));
+    setLanguage(next.language);
+    configure(next);
+    if (changes.defaultMode) setMode(changes.defaultMode);
+  }
   const [mode, setMode] = useState(
-    () => sessionStorage.getItem("studioMode") || "自动",
+    () => sessionStorage.getItem("studioMode") || prefs.defaultMode || "自动",
   );
   useEffect(() => {
     sessionStorage.setItem("studioMode", mode);
@@ -216,7 +287,7 @@ function Studio() {
     return (
       <button onClick={() => favorite(id)}>
         <Heart fill={hearts.includes(id) ? "currentColor" : "none"} />
-        {hearts.includes(id) ? "取消收藏" : "收藏作品"}
+        {hearts.includes(id) ? t("取消收藏") : t("收藏作品")}
       </button>
     );
   }
@@ -257,7 +328,9 @@ function Studio() {
   if (oldest) displayed.reverse();
   const days = new Map();
   displayed.forEach((image, index) => {
-    const label = image.created ? dateLabel.format(image.created) : "历史作品";
+    const label = image.created
+      ? dateLabel().format(image.created)
+      : t("历史作品");
     if (!days.has(label)) days.set(label, []);
     days.get(label).push({ image, index });
   });
@@ -268,6 +341,31 @@ function Studio() {
     threads.get(key).push(image);
   }
   const turns = [...(threads.get(current) || [])].reverse();
+  const cached = memories[current];
+  const memory = cached?.ids.every((id, i) => turns[i]?.id === id)
+    ? cached
+    : null;
+  async function clearMemory() {
+    await library("delete", "memory:" + current);
+    setMemories((old) => ({ ...old, [current]: null }));
+  }
+  async function stage(phase) {
+    setJob((old) => (old?.chat ? { ...old, phase } : old));
+    if (phase.summary) {
+      const saved = {
+        id: "memory:" + current,
+        temporary: true,
+        thread: current,
+        summary: phase.summary,
+        ids: turns
+          .slice(0, (memory?.ids.length || 0) + phase.count)
+          .map((row) => row.id),
+      };
+      await library("put", saved);
+      setMemories((old) => ({ ...old, [current]: saved }));
+    }
+  }
+
   function preview(images, index = 0) {
     setViewer({ images, index, gallery });
   }
@@ -311,8 +409,8 @@ function Studio() {
     if (
       !selected.length ||
       !(await ask({
-        title: "删除 " + selected.length + " 张作品？",
-        detail: "对话中的对应记录也会移除，已下载的文件会保留。",
+        title: t("删除 ") + selected.length + t(" 张作品？"),
+        detail: t("对话中的对应记录也会移除，已下载的文件会保留。"),
       }))
     )
       return;
@@ -322,15 +420,15 @@ function Studio() {
       setItems((old) => old.filter((i) => !removed.includes(i.id)));
       changes.current.postMessage({ removed });
       choose(null);
-      notify("已删除 " + removed.length + " 张作品");
+      notify(t("已删除 ") + removed.length + t(" 张作品"));
     } catch {
-      notify("删除失败，请检查浏览器存储权限");
+      notify(t("删除失败，请检查浏览器存储权限"));
     }
   }
   async function rename(key, title) {
     const name = await ask({
-      title: "重命名对话",
-      detail: "对话名称",
+      title: t("重命名对话"),
+      detail: t("对话名称"),
       value: title,
     });
     if (!name) return;
@@ -342,14 +440,14 @@ function Studio() {
     const rows = threads.get(key) || [];
     if (
       !(await ask({
-        title: "删除这段对话？",
+        title: t("删除这段对话？"),
         detail: rows.length
-          ? "将删除 " +
+          ? t("将删除 ") +
             rows.length +
-            " 轮对话和作品库中的 " +
+            t(" 轮对话和作品库中的 ") +
             rows.filter((i) => !i.chat).length +
-            " 张作品，已下载的文件会保留。"
-          : "这份草稿将被删除。",
+            t(" 张作品，已下载的文件会保留。")
+          : t("这份草稿将被删除。"),
       }))
     )
       return;
@@ -373,9 +471,9 @@ function Studio() {
         thread: key,
         removed: rows.map((r) => r.id),
       });
-      notify(rows.length ? "对话已删除" : "草稿已删除");
+      notify(rows.length ? t("对话已删除") : t("草稿已删除"));
     } catch {
-      notify("删除失败，请检查浏览器存储权限");
+      notify(t("删除失败，请检查浏览器存储权限"));
     }
   }
   const rows = [
@@ -419,7 +517,7 @@ function Studio() {
         metadata: { custom: { row } },
         attachments: (row.inputs || []).map((image, i) => ({
           id: String(i),
-          name: "图 " + (i + 1),
+          name: t("图 ") + (i + 1),
           type: "image",
           contentType:
             image.src.match(/^data:(image\/[^;]+);/)?.[1] || "image/png",
@@ -487,6 +585,13 @@ function Studio() {
       .then((rows) => {
         for (const row of rows)
           if (row.draft) drafts.current.set(row.thread, row.draft);
+        setMemories(
+          Object.fromEntries(
+            rows
+              .filter((row) => row.summary && row.ids)
+              .map((row) => [row.thread, row]),
+          ),
+        );
         const saved = drafts.current.get(current);
         if (saved && !job) {
           setPrompt(saved.prompt);
@@ -507,7 +612,7 @@ function Studio() {
       })
       .catch(() => {
         setItems(initial);
-        note("无法读取浏览器作品库");
+        note(t("无法读取浏览器作品库"));
       });
   }, []);
   useEffect(() => {
@@ -519,7 +624,7 @@ function Studio() {
     )
       return;
     const id = "draft:" + current;
-    const failed = () => note("未能保存草稿，请检查浏览器存储空间");
+    const failed = () => note(t("未能保存草稿，请检查浏览器存储空间"));
     if (!prompt.trim() && !refs.length) {
       if (drafts.current.delete(current)) library("delete", id).catch(failed);
       return;
@@ -545,24 +650,23 @@ function Studio() {
   async function removeWork(work) {
     const preset = initial.some((row) => row.id === work.id);
     const detail = preset
-      ? "仅从当前浏览器的作品库移除，保留本地文件。"
-      : "将删除浏览器中的这条作品记录，请先下载需要保留的图片。";
-    if (!(await ask({ title: "删除这张作品？", detail }))) return;
+      ? t("仅从当前浏览器的作品库移除，保留本地文件。")
+      : t("将删除浏览器中的这条作品记录，请先下载需要保留的图片。");
+    if (!(await ask({ title: t("删除这张作品？"), detail }))) return;
     try {
-      if (preset) await library("put", { id: work.id, removed: true });
-      else await library("delete", work.id);
+      await removeConversation([work]);
       setItems((rows) => rows.filter((row) => row.id !== work.id));
       changes.current.postMessage({ removed: [work.id] });
-      notify("作品已删除");
+      notify(t("作品已删除"));
       if (compare === work.id) {
         setCompare(false);
       }
     } catch {
-      window.alert("删除失败，请检查浏览器存储权限后重试。");
+      window.alert(t("删除失败，请检查浏览器存储权限后重试。"));
     }
   }
   function reset() {
-    setMode("自动");
+    setMode(prefs.defaultMode || "自动");
     search("");
     switchThread(crypto.randomUUID());
     requestAnimationFrame(() =>
@@ -588,7 +692,10 @@ function Studio() {
     if (!image.prompt || busy) return;
     showGallery(false);
     setPrompt(
-      [prompt.trimEnd(), "引用提示词「" + image.prompt + "」\n"]
+      [
+        prompt.trimEnd(),
+        t("引用提示词「") + image.prompt + (language === "en" ? "”\n" : "」\n"),
+      ]
         .filter(Boolean)
         .join("\n"),
     );
@@ -628,7 +735,7 @@ function Studio() {
         onClick={() => follow(image)}
       >
         <Reply />
-        追问这张图
+        {t("追问这张图")}
       </button>,
       <button
         key="quote"
@@ -636,7 +743,7 @@ function Studio() {
         onClick={() => quoteText(image)}
       >
         <Quote />
-        引用提示词
+        {t("引用提示词")}
       </button>,
     ];
   }
@@ -650,7 +757,7 @@ function Studio() {
   }
   useEffect(() => {
     function paste(event) {
-      if (busy || decision || !event.clipboardData) return;
+      if (busy || decision || settings || !event.clipboardData) return;
       const files = pasteImages(event.clipboardData);
       if (!files.length) return;
       event.preventDefault();
@@ -680,14 +787,14 @@ function Studio() {
         incoming.map(async (source) => {
           const file = await resolveImage(source);
           if (!imageTypes.includes(file.type))
-            throw Error("请使用 JPG、PNG 或 WebP");
+            throw Error(t("请使用 JPG、PNG 或 WebP"));
           const src = await asData(file),
             img = new Image();
           img.src = src;
           await img.decode();
           return {
             src,
-            prompt: file.name || "剪贴板图片",
+            prompt: file.name || t("剪贴板图片"),
             size: img.naturalWidth + "x" + img.naturalHeight,
           };
         }),
@@ -714,16 +821,26 @@ function Studio() {
       });
     } catch (e) {
       note(
-        e.name === "EncodingError" ? "图片无法读取，请重新复制。" : e.message,
+        e.name === "EncodingError"
+          ? t("图片无法读取，请重新复制。")
+          : e.message,
       );
     }
   }
   useEffect(() => {
     if (refs.length !== 2) setSplit(0);
   }, [refs.length]);
-  async function send(text) {
+  async function send(text, retry) {
     if (!text.trim() || busy || reading) return;
-    const intent = route(text, mode, refs, turns);
+    const intent = retry ? "CHAT" : route(text, mode, refs, turns);
+    const contextTurns = retry
+      ? turns.slice(
+          0,
+          turns.findIndex((turn) => turn.id === retry.id),
+        )
+      : turns;
+    const attachments = retry ? retry.inputs || [] : refs;
+    let contextTokens;
     const last = latest(turns);
     let kind = intent,
       body = text;
@@ -733,17 +850,18 @@ function Studio() {
       note("");
       setJob({
         chat: true,
+        localStart: Date.now(),
         auto: intent === "AUTO",
         prompt: text,
         thread: current,
-        inputs: refs,
+        inputs: attachments,
         answer: "",
       });
       try {
         const result = await converse(
           text,
-          turns,
-          refs,
+          contextTurns,
+          attachments,
           intent,
           controller.signal,
           (answer) => {
@@ -755,6 +873,13 @@ function Studio() {
             )
               requestAnimationFrame(() => (node.scrollTop = node.scrollHeight));
           },
+          memory?.ids.length <= contextTurns.length ? memory : null,
+          async (phase) => {
+            if (phase.used) contextTokens = phase.used;
+            if (!retry || !phase.summary) await stage(phase);
+          },
+          prefs.language || "zh",
+          prefs.style,
         );
         controller.signal.throwIfAborted();
         kind = result.kind;
@@ -765,6 +890,7 @@ function Studio() {
             thread: current,
             prompt: text,
             answer: body,
+            contextTokens,
             chat: true,
             created: Date.now(),
             inputs: result.inputs.map(({ src, id, size, prompt }) => ({
@@ -790,10 +916,10 @@ function Studio() {
         setPrompt(text);
         note(
           controller.signal.aborted
-            ? "回答已中断"
+            ? t("回答已中断")
             : error.name === "TypeError"
-              ? "无法连接本地问答服务，请重新启动工作台"
-              : error.message,
+              ? t("无法连接本地问答服务，请重新启动工作台")
+              : t(error.message),
         );
         return;
       } finally {
@@ -804,7 +930,7 @@ function Studio() {
     if (useLast && !last) {
       setJob(null);
       setPrompt(text);
-      note("请先添加要修改的图片");
+      note(t("请先添加要修改的图片"));
       return;
     }
     const source = useLast
@@ -858,16 +984,17 @@ function Studio() {
     };
     setRefs(source);
     setSplit(task.split);
-    setJob(task);
+    setJob({ ...task, phase: t("切换到绘图模型") });
     try {
       await unload();
+      setJob({ ...task, phase: t("准备绘图输入") });
       const photos = task.split
         ? [await combine(source, target, cut)]
         : await Promise.all(
             source.map(async (image) => {
               if (!image.src.startsWith("/")) return image.src;
               const response = await fetch(image.src);
-              if (!response.ok) throw Error("参考图无法读取");
+              if (!response.ok) throw Error(t("参考图无法读取"));
               return asData(await response.blob());
             }),
           );
@@ -881,6 +1008,7 @@ function Studio() {
             (source[replyIndex].prompt || "") +
             "」。保持未提及部分不变，优先执行本轮要求：" +
             renderPrompt;
+      setJob({ ...task, phase: t("提交绘图任务") });
       const res = await submit({
         ...task,
         prompt: task.split
@@ -890,7 +1018,7 @@ function Studio() {
         size: renderSize(target),
         photos,
       });
-      const next = { ...task, id: res.id };
+      const next = { ...task, id: res.id, phase: t("加载绘图模型") };
       setJob(next);
       try {
         sessionStorage.setItem(
@@ -904,12 +1032,12 @@ function Studio() {
             temporary: true,
           });
       } catch {
-        note("刷新后可能无法恢复参考图");
+        note(t("刷新后可能无法恢复参考图"));
       }
     } catch (e) {
       setPrompt(text);
       setJob(null);
-      note(e.message);
+      note(t(e.message));
     }
   }
   useEffect(() => {
@@ -940,7 +1068,7 @@ function Studio() {
             try {
               src = await exactImage(src, job.size);
             } catch {
-              note("原尺寸导出失败，已保留推理图");
+              note(t("原尺寸导出失败，已保留推理图"));
               job.size = renderSize(job.size);
             }
             const row = {
@@ -966,7 +1094,7 @@ function Studio() {
             try {
               await library("put", row);
             } catch {
-              note("浏览器存储不足，请立即下载图片");
+              note(t("浏览器存储不足，请立即下载图片"));
             }
             setItems((old) => [row, ...old.filter((r) => r.id !== row.id)]);
             setPrompt("");
@@ -974,8 +1102,8 @@ function Studio() {
             setPrompt(job.prompt);
             note(
               data.status === "cancelled"
-                ? "任务已中断"
-                : data.error?.message || "生成失败",
+                ? t("任务已中断")
+                : data.error?.message || t("生成失败"),
             );
           }
           library("delete", "upload-" + job.id).catch(() => {});
@@ -997,11 +1125,11 @@ function Studio() {
         if ([404, 410].includes(e.status)) {
           sessionStorage.removeItem("active");
           setJob(null);
-          note("任务已过期，请重新生成");
+          note(t("任务已过期，请重新生成"));
           return;
         }
         failures++;
-        note("连接中断，正在重连…");
+        note(t("连接中断，正在重连…"));
       }
       timer = setTimeout(poll, failures ? 3000 : 900);
     }
@@ -1022,7 +1150,7 @@ function Studio() {
       await request("jobs/" + job.id + "/cancel", { method: "POST" });
     } catch {
       setJob((j) => j && { ...j, stopping: false });
-      note("中断请求失败，请重试");
+      note(t("中断请求失败，请重试"));
     }
   }
   function move(index, offset) {
@@ -1051,6 +1179,7 @@ function Studio() {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <main
+        style={{ "--chat-size": (prefs.fontSize || 15) + "px" }}
         className={collapsed ? "workspace closed" : "workspace"}
         onDragOver={(e) => {
           e.preventDefault();
@@ -1068,10 +1197,10 @@ function Studio() {
         <aside>
           <b>
             <Layers />
-            生图工作台
+            {t("生图工作台")}
           </b>
           <ThreadListPrimitive.New className="new" disabled={busy || reading}>
-            新建对话
+            {t("新建对话")}
           </ThreadListPrimitive.New>
           <button
             className={gallery ? "active" : ""}
@@ -1081,32 +1210,32 @@ function Studio() {
             }}
           >
             <Images />
-            作品库 <small>{list.length}</small>
+            {t("作品库")} <small>{list.length}</small>
           </button>
           <label className="search">
             <Search />
             <input
               type="search"
-              placeholder="搜索对话"
+              placeholder={t("搜索对话")}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
           </label>
-          <h3>最近对话</h3>
+          <h3>{t("最近对话")}</h3>
           <ThreadListPrimitive.Root asChild>
-            <nav aria-label="最近对话">
+            <nav aria-label={t("最近对话")}>
               {!threads.has(current) &&
                 !query &&
                 (busy || prompt.trim() || refs.length > 0) && (
                   <div className="threadLine active">
                     <button onClick={() => showGallery(false)}>
-                      <span>{job?.prompt || prompt || "参考图草稿"}</span>
+                      <span>{job?.prompt || prompt || t("参考图草稿")}</span>
                     </button>
                     {!busy && (
-                      <More label="草稿操作">
+                      <More label={t("草稿操作")}>
                         <button onClick={() => deleteChat(current)}>
                           <Trash2 />
-                          删除草稿
+                          {t("删除草稿")}
                         </button>
                       </More>
                     )}
@@ -1117,7 +1246,7 @@ function Studio() {
                   ([key, draft]) =>
                     key !== current &&
                     !threads.has(key) &&
-                    (draft.prompt || "参考图")
+                    (draft.prompt || t("参考图"))
                       .toLowerCase()
                       .includes(query.toLowerCase()),
                 )
@@ -1127,23 +1256,25 @@ function Studio() {
                       disabled={busy || reading}
                       onClick={() => switchThread(key)}
                     >
-                      <span>草稿 · {draft.prompt || "参考图"}</span>
+                      <span>
+                        {t("草稿 ·")} {draft.prompt || t("参考图")}
+                      </span>
                     </button>
-                    <More label="草稿操作">
+                    <More label={t("草稿操作")}>
                       <button onClick={() => deleteChat(key)}>
                         <Trash2 />
-                        删除草稿
+                        {t("删除草稿")}
                       </button>
                     </More>
                   </div>
                 ))}
               <ThreadListPrimitive.Items>
-                {({ threadListItem: t }) => {
-                  const entries = threads.get(t.id);
+                {({ threadListItem: thread }) => {
+                  const entries = threads.get(thread.id);
                   if (
                     !entries ||
                     ![
-                      t.title,
+                      thread.title,
                       ...entries.flatMap((i) => [i.prompt, i.answer]),
                     ].some((text) =>
                       text?.toLowerCase().includes(query.toLowerCase()),
@@ -1154,14 +1285,14 @@ function Studio() {
                     <ThreadListItemPrimitive.Root
                       className={
                         "threadLine " +
-                        (current === t.id && !gallery ? "active" : "")
+                        (current === thread.id && !gallery ? "active" : "")
                       }
                     >
                       <ThreadListItemPrimitive.Trigger
-                        title={t.title}
+                        title={thread.title}
                         disabled={busy || reading}
                         onClick={() => {
-                          if (current === t.id) {
+                          if (current === thread.id) {
                             showGallery(false);
                             if (innerWidth < 760) collapse(true);
                           }
@@ -1171,69 +1302,92 @@ function Studio() {
                           <ThreadListItemPrimitive.Title />
                         </span>
                       </ThreadListItemPrimitive.Trigger>
-                      <More label="对话操作">
-                        <button onClick={() => rename(t.id, t.title)}>
+                      <More label={t("对话操作")}>
+                        <button onClick={() => rename(thread.id, thread.title)}>
                           <PencilLine />
-                          重命名
+                          {t("重命名")}
                         </button>
                         <button
-                          disabled={busy && current === t.id}
-                          onClick={() => deleteChat(t.id)}
+                          disabled={busy && current === thread.id}
+                          onClick={() => deleteChat(thread.id)}
                         >
                           <Trash2 />
-                          删除对话
+                          {t("删除对话")}
                         </button>
                       </More>
                     </ThreadListItemPrimitive.Root>
                   );
                 }}
               </ThreadListPrimitive.Items>
-              {query && <small className="emptySearch">没有匹配的对话</small>}
+              {query && (
+                <small className="emptySearch">{t("没有匹配的对话")}</small>
+              )}
             </nav>
           </ThreadListPrimitive.Root>
+          <div className="prefs-link">
+            <button onClick={() => showSettings(true)}>
+              <Settings2 />
+              {t("设置")}
+            </button>
+          </div>
         </aside>
         {!collapsed && (
           <button
             className="shade"
-            aria-label="收起侧栏"
+            aria-label={t("收起侧栏")}
             onClick={() => collapse(true)}
           />
         )}
         <section className="content">
           <header>
-            <button aria-label="切换侧栏" onClick={() => collapse(!collapsed)}>
+            <button
+              aria-label={t("切换侧栏")}
+              onClick={() => collapse(!collapsed)}
+            >
               <PanelLeft />
             </button>
             <strong>
               {gallery
-                ? "作品库"
-                : titles[current] || turns[0]?.prompt || "新对话"}
+                ? t("作品库")
+                : titles[current] || turns[0]?.prompt || t("新对话")}
             </strong>
+            {memory && !gallery && (
+              <button
+                className="memory-button"
+                aria-label={t("查看摘要")}
+                onClick={() => showSettings(true)}
+              >
+                <Brain />
+                <span>
+                  {t("已压缩")} {memory.ids.length} {t("轮")}
+                </span>
+              </button>
+            )}
             <span className="model">
               {job?.chat || mode === "聊天"
                 ? "Qwen3-VL 8B"
                 : mode === "绘图" || job
                   ? "Qwen-Image 2.1 Turbo"
-                  : "Qwen · 本地"}
+                  : t("Qwen · 本地")}
             </span>
             {!gallery && turns.length > 0 && (
-              <More label="当前对话操作">
+              <More label={t("当前对话操作")}>
                 <button
                   onClick={() =>
                     rename(current, titles[current] || turns[0].prompt)
                   }
                 >
                   <PencilLine />
-                  重命名
+                  {t("重命名")}
                 </button>
                 <button disabled={busy} onClick={() => deleteChat(current)}>
                   <Trash2 />
-                  删除对话
+                  {t("删除对话")}
                 </button>
               </More>
             )}
           </header>
-          {drag && <div className="drag">松开以添加参考图</div>}
+          {drag && <div className="drag">{t("松开以添加参考图")}</div>}
           {gallery ? (
             <section className="library">
               {busy && <Thinking job={job} />}
@@ -1245,7 +1399,7 @@ function Studio() {
                       aria-pressed={name === category}
                       onClick={() => setCategory(name)}
                     >
-                      {name}
+                      {t(name)}
                     </button>
                   ))}
                 </div>
@@ -1253,27 +1407,31 @@ function Studio() {
                   <Search />
                   <input
                     type="search"
-                    placeholder="搜索作品"
-                    aria-label="搜索作品"
+                    placeholder={t("搜索作品")}
+                    aria-label={t("搜索作品")}
                     value={librarySearch}
                     onChange={(e) => setLibrarySearch(e.target.value)}
                   />
                 </label>
                 <select
-                  aria-label="按比例筛选"
+                  aria-label={t("按比例筛选")}
                   className="shape"
                   value={shape}
                   onChange={(e) => changeShape(e.target.value)}
                 >
                   {["全部比例", "横图", "竖图", "方形"].map((n) => (
-                    <option key={n}>{n}</option>
+                    <option value={n} key={n}>
+                      {t(n)}
+                    </option>
                   ))}
                 </select>
-                <small>{displayed.length} 张</small>
+                <small>
+                  {displayed.length} {t("张")}
+                </small>
                 <div className="views">
                   <input
                     type="range"
-                    aria-label="缩略图大小"
+                    aria-label={t("缩略图大小")}
                     min="140"
                     max="400"
                     step="10"
@@ -1286,8 +1444,8 @@ function Studio() {
                     }}
                   />
                   <button
-                    aria-label="方格视图"
-                    title="方格视图"
+                    aria-label={t("方格视图")}
+                    title={t("方格视图")}
                     aria-pressed={square}
                     onClick={() => {
                       setSquare(!square);
@@ -1297,17 +1455,17 @@ function Studio() {
                     <SquareDashed />
                   </button>
                   <button
-                    aria-label="切换时间排序"
-                    title={oldest ? "最早优先" : "最新优先"}
+                    aria-label={t("切换时间排序")}
+                    title={oldest ? t("最早优先") : t("最新优先")}
                     aria-pressed={oldest}
                     onClick={() => setOldest(!oldest)}
                   >
                     <ArrowUpDown />
-                    {oldest ? "最早" : "最新"}
+                    {oldest ? t("最早") : t("最新")}
                   </button>
                   <button
-                    aria-label="紧凑视图"
-                    title="切换缩略图大小"
+                    aria-label={t("紧凑视图")}
+                    title={t("切换缩略图大小")}
                     aria-pressed={compact}
                     onClick={() => {
                       localStorage.setItem("compact", compact ? "0" : "1");
@@ -1331,7 +1489,7 @@ function Studio() {
                           ])
                         }
                       >
-                        全选
+                        {t("全选")}
                       </button>
                       <button
                         className="add-selected"
@@ -1339,42 +1497,45 @@ function Studio() {
                         onClick={() => addReferences(picked)}
                       >
                         <ImagePlus />
-                        用作参考 ({picked.length})
+                        {t("用作参考 (")}
+                        {picked.length})
                       </button>
                       <button
                         className="danger"
                         disabled={!picked.length || busy}
                         onClick={removeSelection}
                       >
-                        删除所选
+                        {t("删除所选")}
                       </button>
-                      <button onClick={() => choose(null)}>取消</button>
+                      <button onClick={() => choose(null)}>{t("取消")}</button>
                     </>
                   ) : (
                     <button
                       disabled={!displayed.length || busy}
                       onClick={() => choose([])}
                     >
-                      选择
+                      {t("选择")}
                     </button>
                   )}
                 </div>
                 <button onClick={() => showGallery(false)}>
                   <ArrowLeft />
-                  返回创作
+                  {t("返回创作")}
                 </button>
               </div>
 
               {list.length === 0 && (
                 <div className="noresults">
                   <Images />
-                  <p>作品库为空，生成的图片会保存在这里。</p>
-                  <button onClick={() => showGallery(false)}>去创作</button>
+                  <p>{t("作品库为空，生成的图片会保存在这里。")}</p>
+                  <button onClick={() => showGallery(false)}>
+                    {t("去创作")}
+                  </button>
                 </div>
               )}
               {list.length > 0 && !displayed.length && (
                 <div className="noresults">
-                  没有匹配的作品
+                  {t("没有匹配的作品")}
                   <button
                     onClick={() => {
                       setLibrarySearch("");
@@ -1382,7 +1543,7 @@ function Studio() {
                       changeShape("全部比例");
                     }}
                   >
-                    清除筛选
+                    {t("清除筛选")}
                   </button>
                 </div>
               )}
@@ -1407,7 +1568,9 @@ function Studio() {
                 <section className="day" key={date} id={"group-" + n}>
                   <h3>
                     {date}
-                    <small>{entries.length} 张</small>
+                    <small>
+                      {entries.length} {t("张")}
+                    </small>
                   </h3>
                   <div
                     className={
@@ -1447,38 +1610,39 @@ function Studio() {
                           )}
                           <span>{i.prompt}</span>
                           <small>
-                            {i.size} {i.parent || i.original ? " · 改图" : ""}
+                            {i.size}{" "}
+                            {i.parent || i.original ? t(" · 改图") : ""}
                           </small>
                         </button>
                         {!selection && (
-                          <More label="作品操作">
+                          <More label={t("作品操作")}>
                             {heartButton(i.id)}
                             {followActions(i)}
                             <button onClick={() => preview(displayed, index)}>
                               <Expand />
-                              放大预览
+                              {t("放大预览")}
                             </button>
                             <button disabled={busy} onClick={() => open(i)}>
                               <MessageSquare />
-                              查看对话
+                              {t("查看对话")}
                             </button>
                             <button
                               disabled={busy}
                               onClick={() => addReferences([i])}
                             >
                               <ImagePlus />
-                              添加为参考图
+                              {t("添加为参考图")}
                             </button>
                             <a download={"Qwen-" + i.id + ".png"} href={i.src}>
                               <Download />
-                              下载
+                              {t("下载")}
                             </a>
                             <button
                               disabled={busy}
                               onClick={() => removeWork(i)}
                             >
                               <Trash2 />
-                              删除作品
+                              {t("删除作品")}
                             </button>
                           </More>
                         )}
@@ -1498,16 +1662,16 @@ function Studio() {
                 className="feed"
                 ref={feed}
                 role="log"
-                aria-label="对话记录"
+                aria-label={t("对话记录")}
               >
                 {!turns.length && !busy && (
                   <div className="welcome">
                     <h2>
                       {split
-                        ? "调整画面衔接"
+                        ? t("调整画面衔接")
                         : refs.length
-                          ? "想怎样修改画面？"
-                          : "今天想聊什么，或画点什么？"}
+                          ? t("想怎样修改画面？")
+                          : t("今天想聊什么，或画点什么？")}
                     </h2>
                   </div>
                 )}
@@ -1553,20 +1717,37 @@ function Studio() {
                                 }}
                               >
                                 <Reply />
-                                <span>追问 · {image.prompt}</span>
+                                <span>
+                                  {t("追问 ·")} {image.prompt}
+                                </span>
                               </button>
                             ))}
                           <MessagePrimitive.Parts />
                           <ActionBarPrimitive.Root className="copybar">
                             <button
-                              aria-label="引用这条消息"
-                              title="引用这条消息"
+                              aria-label={t("编辑问题")}
+                              title={t("编辑问题")}
+                              disabled={busy || reading}
+                              onClick={() => {
+                                setPrompt(row.prompt);
+                                setRefs(row.inputs || []);
+                                setSplit(row.split || 0);
+                                setSize(row.size || "768x768");
+                                setMode(row.chat ? "聊天" : "绘图");
+                                focusComposer();
+                              }}
+                            >
+                              <PencilLine />
+                            </button>
+                            <button
+                              aria-label={t("引用这条消息")}
+                              title={t("引用这条消息")}
                               disabled={busy}
                               onClick={() => quoteText(row)}
                             >
                               <Quote />
                             </button>
-                            <ActionBarPrimitive.Copy title="复制提示词">
+                            <ActionBarPrimitive.Copy title={t("复制提示词")}>
                               <Copy />
                             </ActionBarPrimitive.Copy>
                           </ActionBarPrimitive.Root>
@@ -1579,7 +1760,19 @@ function Studio() {
                             Qwen3-VL <small>8B</small>
                             {!row.pending && (
                               <ActionBarPrimitive.Root className="actions">
-                                <More label="回答操作">
+                                <More label={t("回答操作")}>
+                                  <button
+                                    disabled={
+                                      busy ||
+                                      reading ||
+                                      !!prompt.trim() ||
+                                      !!refs.length
+                                    }
+                                    onClick={() => send(row.prompt, row)}
+                                  >
+                                    <RefreshCw />
+                                    {t("重新回答")}
+                                  </button>
                                   <button
                                     disabled={busy}
                                     onClick={() =>
@@ -1587,7 +1780,7 @@ function Studio() {
                                     }
                                   >
                                     <Quote />
-                                    引用回答
+                                    {t("引用回答")}
                                   </button>
                                   <button
                                     onClick={async () => {
@@ -1595,14 +1788,14 @@ function Studio() {
                                         await navigator.clipboard.writeText(
                                           row.answer,
                                         );
-                                        notify("回答已复制");
+                                        notify(t("回答已复制"));
                                       } catch {
-                                        notify("请手动复制");
+                                        notify(t("请手动复制"));
                                       }
                                     }}
                                   >
                                     <Copy />
-                                    复制回答
+                                    {t("复制回答")}
                                   </button>
                                   <button
                                     disabled={busy}
@@ -1613,7 +1806,7 @@ function Studio() {
                                     }}
                                   >
                                     <ImagePlus />
-                                    用回答绘图
+                                    {t("用回答绘图")}
                                   </button>
                                 </More>
                               </ActionBarPrimitive.Root>
@@ -1623,6 +1816,7 @@ function Studio() {
                             <Markdown
                               remarkPlugins={[remarkGfm]}
                               components={{
+                                pre: CodeBlock,
                                 img: ({ alt }) => <span>{alt}</span>,
                                 a: ({ href, children }) =>
                                   /^https?:\/\//.test(href || "") ? (
@@ -1669,19 +1863,19 @@ function Studio() {
                           }}
                         >
                           <div className="byline">
-                            {row.legacy ? "历史作品" : "Qwen Image"}
+                            {row.legacy ? t("历史作品") : "Qwen Image"}
                             <small>
                               {row.split
-                                ? "上下组合 · " + row.split + "% · "
+                                ? t("上下组合 · ") + row.split + "% · "
                                 : row.inputs?.length
-                                  ? row.inputs.length + " 张参考图 · "
+                                  ? row.inputs.length + t(" 张参考图 · ")
                                   : ""}
                               {row.size.replace("x", " × ")}
                               {row.duration ? " · " + time(row.duration) : ""}
                             </small>
                             {!row.pending && (
                               <ActionBarPrimitive.Root className="actions">
-                                <More label="图片操作">
+                                <More label={t("图片操作")}>
                                   {heartButton(row.id)}
                                   {followActions(row)}
                                   <button
@@ -1689,7 +1883,7 @@ function Studio() {
                                     onClick={() => addReferences([row])}
                                   >
                                     <ImagePlus />
-                                    引用图片
+                                    {t("引用图片")}
                                   </button>
                                   {!row.legacy && (
                                     <button
@@ -1705,7 +1899,7 @@ function Studio() {
                                       }
                                     >
                                       <RefreshCw />
-                                      重新生成
+                                      {t("重新生成")}
                                     </button>
                                   )}
                                   <button
@@ -1713,7 +1907,7 @@ function Studio() {
                                     onClick={() => edit(row)}
                                   >
                                     <PencilLine />
-                                    继续修改
+                                    {t("继续修改")}
                                   </button>
                                   {parent && (
                                     <button
@@ -1724,7 +1918,9 @@ function Studio() {
                                       }
                                     >
                                       <Columns2 />
-                                      {compare === row.id ? "单图" : "对比"}
+                                      {compare === row.id
+                                        ? t("单图")
+                                        : t("对比")}
                                     </button>
                                   )}
                                   {!row.legacy && (
@@ -1733,7 +1929,7 @@ function Studio() {
                                       onClick={() => setPrompt(row.prompt)}
                                     >
                                       <Copy />
-                                      复用提示词
+                                      {t("复用提示词")}
                                     </button>
                                   )}
                                   {!!row.inputs?.length && (
@@ -1751,7 +1947,7 @@ function Studio() {
                                       }}
                                     >
                                       <Undo2 />
-                                      恢复输入
+                                      {t("恢复输入")}
                                     </button>
                                   )}
                                   <a
@@ -1759,14 +1955,14 @@ function Studio() {
                                     href={row.src}
                                   >
                                     <Download />
-                                    下载
+                                    {t("下载")}
                                   </a>
                                   <button
                                     disabled={busy}
                                     onClick={() => removeWork(row)}
                                   >
                                     <Trash2 />
-                                    删除作品
+                                    {t("删除作品")}
                                   </button>
                                 </More>
                               </ActionBarPrimitive.Root>
@@ -1778,7 +1974,7 @@ function Studio() {
                                 className="before-image"
                                 onClick={() => preview(slides, 0)}
                               >
-                                <img src={parent.src} alt="原图" />
+                                <img src={parent.src} alt={t("原图")} />
                               </button>
                             )}
                             {src && (
@@ -1801,7 +1997,9 @@ function Studio() {
                                       feed.current.scrollTop =
                                         feed.current.scrollHeight;
                                   }}
-                                  alt={row.pending ? "生成预览" : "生成结果"}
+                                  alt={
+                                    row.pending ? t("生成预览") : t("生成结果")
+                                  }
                                 />
                               </button>
                             )}
@@ -1813,7 +2011,7 @@ function Studio() {
                 </ThreadPrimitive.Messages>
                 <ThreadPrimitive.ScrollToBottom
                   className="bottom"
-                  title="回到底部"
+                  title={t("回到底部")}
                 >
                   <ArrowDown />
                 </ThreadPrimitive.ScrollToBottom>
@@ -1823,21 +2021,23 @@ function Studio() {
                 {notice && <p role="status">{notice}</p>}
                 {ref && size === "original" && (
                   <small className="resolution">
-                    按图 1 输出 {outputSize.replace("x", " × ")}
+                    {t("按图 1 输出")} {outputSize.replace("x", " × ")}
                     {outputSize !== renderSize(outputSize) &&
-                      " · 推理 " +
+                      t(" · 推理 ") +
                         renderSize(outputSize).replace("x", " × ") +
-                        "，完成后缩放至原尺寸"}
+                        t("，完成后缩放至原尺寸")}
                   </small>
                 )}
                 <ComposerPrimitive.Root className="composer">
                   {!busy && refs.some((i) => i.reply) && (
                     <div className="reply-banner">
                       <Reply />
-                      <span>追问 · {refs.find((i) => i.reply).prompt}</span>
+                      <span>
+                        {t("追问 ·")} {refs.find((i) => i.reply).prompt}
+                      </span>
                       <button
                         type="button"
-                        aria-label="取消追问"
+                        aria-label={t("取消追问")}
                         onClick={() => setRefs(refs.filter((i) => !i.reply))}
                       >
                         <X />
@@ -1850,17 +2050,19 @@ function Studio() {
                         <div className="thumb" key={i}>
                           <button
                             type="button"
-                            title="预览参考图"
+                            title={t("预览参考图")}
                             onClick={() => preview(refs, i)}
                           >
-                            <img src={image.src} alt={"图 " + (i + 1)} />
+                            <img src={image.src} alt={t("图 ") + (i + 1)} />
                           </button>
-                          <strong>图 {i + 1}</strong>
+                          <strong>
+                            {t("图")} {i + 1}
+                          </strong>
                           {i > 0 && (
                             <button
                               type="button"
                               disabled={busy}
-                              title="向前移动"
+                              title={t("向前移动")}
                               onClick={() => move(i, -1)}
                             >
                               <ArrowLeft />
@@ -1869,7 +2071,7 @@ function Studio() {
                           <button
                             type="button"
                             disabled={busy}
-                            title="移除"
+                            title={t("移除")}
                             onClick={() =>
                               setRefs(refs.filter((_, n) => n !== i))
                             }
@@ -1892,23 +2094,25 @@ function Studio() {
                   )}
                   <ComposerPrimitive.Input
                     disabled={busy}
-                    submitMode="enter"
+                    submitMode={prefs.shortcut || "enter"}
                     rows={2}
                     maxRows={5}
                     placeholder={
                       mode === "聊天"
-                        ? "输入问题，或上传图片提问…"
+                        ? t("输入问题，或上传图片提问…")
                         : refs.some((i) => i.reply)
-                          ? "继续描述想调整的地方…"
+                          ? t("继续描述想调整的地方…")
                           : split
-                            ? "描述两部分如何衔接，例如统一光线和背景…"
+                            ? t("描述两部分如何衔接，例如统一光线和背景…")
                             : refs.length > 1
-                              ? "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…"
+                              ? t(
+                                  "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…",
+                                )
                               : ref
-                                ? "描述要修改的部分…"
+                                ? t("描述要修改的部分…")
                                 : mode === "自动"
-                                  ? "问点什么，或描述想创作的画面…"
-                                  : "描述你的画面…"
+                                  ? t("问点什么，或描述想创作的画面…")
+                                  : t("描述你的画面…")
                     }
                   />
                   <div className="row">
@@ -1929,18 +2133,20 @@ function Studio() {
                       onClick={() => input.current.click()}
                     >
                       <Plus />
-                      {ref ? "追加图片" : "添加图片"}
+                      {ref ? t("追加图片") : t("添加图片")}
                     </button>
 
                     <label className="mode-switch">
                       <select
-                        aria-label="发送模式"
+                        aria-label={t("发送模式")}
                         disabled={busy}
                         value={mode}
                         onChange={(e) => setMode(e.target.value)}
                       >
                         {["自动", "聊天", "绘图"].map((m) => (
-                          <option key={m}>{m}</option>
+                          <option value={m} key={m}>
+                            {t(m)}
+                          </option>
                         ))}
                       </select>
                       <ChevronDown />
@@ -1949,14 +2155,14 @@ function Studio() {
                       <label>
                         <Scan />
                         <select
-                          aria-label="尺寸"
+                          aria-label={t("尺寸")}
                           disabled={busy}
                           value={ref ? size : outputSize}
                           onChange={(e) => setSize(e.target.value)}
                         >
                           {ref && (
                             <option value="original">
-                              原图尺寸 · {ref.size.replace("x", " × ")}
+                              {t("原图尺寸 ·")} {ref.size.replace("x", " × ")}
                             </option>
                           )}
                           {sizes.map((s) => (
@@ -1972,8 +2178,8 @@ function Studio() {
                       <button
                         type="button"
                         className="pick-library"
-                        aria-label="从作品库选图"
-                        title="从作品库选图"
+                        aria-label={t("从作品库选图")}
+                        title={t("从作品库选图")}
                         disabled={busy || reading}
                         onClick={() => {
                           setLibrarySearch("");
@@ -1989,9 +2195,17 @@ function Studio() {
                     <ComposerPrimitive.Send
                       className="send"
                       aria-label={
-                        mode === "聊天" ? "发送" : ref ? "生成改图" : "生成"
+                        mode === "聊天"
+                          ? t("发送")
+                          : ref
+                            ? t("生成改图")
+                            : t("生成")
                       }
-                      title="Enter 发送，Shift + Enter 换行"
+                      title={
+                        prefs.shortcut === "ctrlEnter"
+                          ? t("⌘ / Ctrl + Enter 发送")
+                          : t("Enter 发送，Shift + Enter 换行")
+                      }
                       disabled={busy || reading || !prompt.trim()}
                     >
                       <ArrowUp />
@@ -2002,21 +2216,27 @@ function Studio() {
                   <div className="ideas">
                     {[
                       [
-                        "胶片摄影",
-                        "雨后的东京街头，路面倒映着霓虹灯，35mm 胶片摄影，低饱和色调",
+                        t("胶片摄影"),
+                        t(
+                          "雨后的东京街头，路面倒映着霓虹灯，35mm 胶片摄影，低饱和色调",
+                        ),
                       ],
                       [
-                        "建筑空间",
-                        "海岸边的清水混凝土美术馆，午后侧光穿过天窗，长焦建筑摄影",
+                        t("建筑空间"),
+                        t(
+                          "海岸边的清水混凝土美术馆，午后侧光穿过天窗，长焦建筑摄影",
+                        ),
                       ],
                       [
-                        "水彩插画",
-                        "山间的小火车驶过茶田，远处云海翻涌，湿画法水彩，保留纸张纹理",
+                        t("水彩插画"),
+                        t(
+                          "山间的小火车驶过茶田，远处云海翻涌，湿画法水彩，保留纸张纹理",
+                        ),
                       ],
                     ].map(([name, value], index) => (
                       <button
                         key={name}
-                        aria-label={name}
+                        aria-label={t(name)}
                         onClick={() => {
                           setPrompt(value);
                           document.querySelector(".composer textarea")?.focus();
@@ -2024,9 +2244,13 @@ function Studio() {
                       >
                         <i aria-hidden="true" />
                         <span>
-                          {name}
+                          {t(name)}
                           <small>
-                            {["雨夜霓虹", "海岸美术馆", "山间列车"][index]}
+                            {
+                              [t("雨夜霓虹"), t("海岸美术馆"), t("山间列车")][
+                                index
+                              ]
+                            }
                           </small>
                         </span>
                         <ArrowUpRight />
@@ -2042,6 +2266,17 @@ function Studio() {
           <div role="status" className="feedback">
             {feedback}
           </div>
+        )}
+        {settings && (
+          <SettingsDialog
+            prefs={prefs}
+            update={updatePrefs}
+            memory={memory}
+            usage={turns.findLast((i) => i.contextTokens)?.contextTokens}
+            clear={clearMemory}
+            busy={busy}
+            close={() => showSettings(false)}
+          />
         )}
         {decision && (
           <Decision
@@ -2067,7 +2302,7 @@ function Studio() {
                     }}
                   >
                     <Reply />
-                    追问这张图
+                    {t("追问这张图")}
                   </button>
                   <button
                     disabled={busy || reading}
@@ -2077,7 +2312,7 @@ function Studio() {
                     }}
                   >
                     <ImagePlus />
-                    引用图片
+                    {t("引用图片")}
                   </button>
                   <button
                     disabled={busy || reading}
@@ -2087,7 +2322,7 @@ function Studio() {
                     }}
                   >
                     <Quote />
-                    引用提示词
+                    {t("引用提示词")}
                   </button>
                   {heartButton(image.id)}
                 </div>

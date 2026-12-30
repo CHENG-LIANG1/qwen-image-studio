@@ -16,17 +16,29 @@ try {
   await page.route("http://localhost:8368/", (route) =>
     route.fulfill({ body: html, contentType: "text/html" }),
   );
-  const conversations = [];
+  const conversations = [],
+    requests = [];
   await page.route("http://127.0.0.1:8369/**", (r) => {
     if (r.request().url().endsWith("/release"))
       return r.fulfill({ status: 204 });
     const messages = r.request().postDataJSON().messages;
     conversations.push(messages);
+    requests.push(r.request().postDataJSON());
+    const status = (studio) => "data: " + JSON.stringify({ studio }) + "\n\n";
+    const info =
+      conversations.length === 2
+        ? status({ stage: "summarized", summary: "青松", count: 1 })
+        : "";
     const event = (content) =>
       "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n";
     return r.fulfill({
       contentType: "text/event-stream",
-      body: event("CHAT\n") + event("**青松**") + "data: [DONE]\n\n",
+      body:
+        info +
+        status({ stage: "context", used: 240 }) +
+        event("CHAT\n") +
+        event("**青松**\n\n```js\nlet a=1\n```") +
+        "data: [DONE]\n\n",
     });
   });
   await page.route("**/sdcpp/v1/img_gen", (route) => {
@@ -52,7 +64,31 @@ try {
   await page.getByRole("textbox").press("Enter");
   await page.locator(".text-reply strong").nth(1).waitFor();
   assert.equal(conversations[1][1].content, "记住名字青松");
-  assert.equal(conversations[1][2].content, "**青松**");
+  assert.match(conversations[1][2].content, /青松/);
+  await page.reload();
+  await click("查看摘要");
+  assert.match(await page.locator(".prefs-memory").innerText(), /青松/);
+  await page.getByLabel("界面语言").selectOption("en");
+  await click("Close");
+  await page.reload();
+  await page.locator(".text-reply .more").last().click();
+  await page.getByRole("menuitem", { name: "Try again" }).click();
+  await page.locator(".text-reply .more").nth(2).waitFor();
+  assert.equal(requests[2].prior, "青松");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await click("Copy code");
+  assert.match(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    /let a=1/,
+  );
+  await page.locator(".question").first().hover();
+  await click("Edit prompt");
+  assert.equal(await page.getByRole("textbox").inputValue(), "记住名字青松");
+  await page.getByRole("textbox").fill("");
+  await click("Settings");
+  await click("Clear summary");
+  await page.getByLabel("Language").selectOption("zh");
+  await click("关闭");
   await click("回答操作");
   await page.getByRole("menuitem", { name: "引用回答" }).click();
   assert.match(await page.getByRole("textbox").inputValue(), /青松/);

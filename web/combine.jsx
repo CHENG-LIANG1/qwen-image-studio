@@ -1,3 +1,4 @@
+import { t } from "./locale";
 import { useEffect, useState } from "react";
 import { renderSize } from "./library";
 import { Expand } from "lucide-react";
@@ -64,34 +65,34 @@ export function Combination({ images, size, split, change, update, preview }) {
   return (
     <div className="combine">
       <label>
-        组合方式
+        {t("组合方式")}
         <select
-          aria-label="组合方式"
+          aria-label={t("组合方式")}
           value={split ? "split" : "auto"}
           onChange={(e) => change(e.target.value === "split" ? 50 : 0)}
         >
-          <option value="auto">多图参考</option>
-          <option value="split">上下组合</option>
+          <option value="auto">{t("多图参考")}</option>
+          <option value="split">{t("上下组合")}</option>
         </select>
       </label>
       {split > 0 && (
         <>
           <label>
-            图 1 上方 {split}%
+            {t("图 1 上方")} {split}%
             <input
-              aria-label="上下分界"
+              aria-label={t("上下分界")}
               type="range"
               min={10}
               max={90}
               value={split}
               onChange={(e) => change(Number(e.target.value))}
             />
-            图 2 下方 {100 - split}%
+            {t("图 2 下方")} {100 - split}%
           </label>
           <div className="positioning">
             <div className="crop-fields">
               <div className="row">
-                {["上图", "下图"].map((name, i) => (
+                {[t("上图"), t("下图")].map((name, i) => (
                   <button
                     key={i}
                     type="button"
@@ -111,13 +112,13 @@ export function Combination({ images, size, split, change, update, preview }) {
                     )
                   }
                 >
-                  重置
+                  {t("重置")}
                 </button>
               </div>
               {[
-                ["zoom", "缩放", 100, 250, 100],
-                ["x", "水平", 0, 100, 50],
-                ["y", "垂直", 0, 100, layer ? 100 : 0],
+                ["zoom", t("缩放"), 100, 250, 100],
+                ["x", t("水平"), 0, 100, 50],
+                ["y", t("垂直"), 0, 100, layer ? 100 : 0],
               ].map(([key, title, min, max, def]) => {
                 const value = images[layer].crop?.[key] ?? def;
                 return (
@@ -157,7 +158,7 @@ export function Combination({ images, size, split, change, update, preview }) {
                   preview([{ src: source, size: renderSize(size) }])
                 }
               >
-                <img src={source} alt="拼合底图" />
+                <img src={source} alt={t("拼合底图")} />
                 <Expand />
               </button>
             )}
