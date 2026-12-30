@@ -3,6 +3,9 @@ import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen";
 import {
   Columns2,
+  Info,
+  Copy,
+  Check,
   PencilLine,
   ChevronLeft,
   ChevronRight,
@@ -28,6 +31,88 @@ function downloadName(image, index) {
     extension
   );
 }
+function Details({ image, inputs, inspect, close }) {
+  const [status, setStatus] = useState("");
+  return (
+    <section
+      className="photo-details"
+      aria-label="作品详情"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+    >
+      <div className="row">
+        <strong>作品详情</strong>
+        <button aria-label="收起详情" onClick={close}>
+          <X />
+        </button>
+      </div>
+      {image.prompt && (
+        <>
+          <h3>提示词</h3>
+          <p>{image.prompt}</p>
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(image.prompt);
+                setStatus("已复制");
+              } catch {
+                setStatus("请手动复制");
+              }
+            }}
+          >
+            {status === "已复制" ? <Check /> : <Copy />}
+            {status || "复制提示词"}
+          </button>
+        </>
+      )}
+      <dl>
+        {image.size && (
+          <>
+            <dt>尺寸</dt>
+            <dd>{image.size.replace("x", " × ")}</dd>
+          </>
+        )}
+        {image.created > 0 && (
+          <>
+            <dt>创建时间</dt>
+            <dd>
+              {new Date(image.created).toLocaleString("zh-CN", {
+                hour12: false,
+              })}
+            </dd>
+          </>
+        )}
+        {image.duration > 0 && (
+          <>
+            <dt>生成耗时</dt>
+            <dd>{(image.duration / 1000).toFixed(1)} 秒</dd>
+          </>
+        )}
+        {image.split > 0 && (
+          <>
+            <dt>上下组合</dt>
+            <dd>
+              {image.split}% / {100 - image.split}%
+            </dd>
+          </>
+        )}
+      </dl>
+      {inputs.length > 0 && (
+        <>
+          <h3>与参考图对比</h3>
+          <div className="source-list">
+            {inputs.map((source, n) => (
+              <button key={n} onClick={() => inspect(n)}>
+                <img src={source.src} alt="" />图 {n + 1}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 export function Viewer({ viewer, close, edit, busy }) {
   const images = viewer.images;
   const [index, setIndex] = useState(viewer.index);
@@ -37,10 +122,26 @@ export function Viewer({ viewer, close, edit, busy }) {
   const current = images[index];
   const [compare, toggle] = useState(false);
   const [divider, move] = useState(50);
-  const before =
-    current.inputs?.[0] ||
-    current.original ||
-    images.find((i) => i.id && i.id === current.parent);
+  const [details, showDetails] = useState(false);
+  const [source, pick] = useState(0);
+  const inputs = current.inputs?.length
+    ? current.inputs
+    : [
+        current.original || images.find((i) => i.id && i.id === current.parent),
+      ].filter(Boolean);
+  const before = inputs[source] || inputs[0];
+  function inspect(n) {
+    pick(n);
+    move(50);
+    showDetails(false);
+    zoom.current?.changeZoom(1);
+    toggle(true);
+  }
+  useEffect(() => {
+    pick(0);
+    toggle(false);
+    move(50);
+  }, [index]);
   const single = images.length === 1;
   const slides = useMemo(
     () =>
@@ -63,7 +164,11 @@ export function Viewer({ viewer, close, edit, busy }) {
       index={index}
       slides={slides}
       plugins={[Zoom, Fullscreen]}
-      className={single ? "photo-view single" : "photo-view multiple"}
+      className={
+        "photo-view " +
+        (single ? "single" : "multiple") +
+        (details ? " has-details" : "")
+      }
       on={{
         view: ({ index: n }) => {
           if (n !== index) {
@@ -99,6 +204,18 @@ export function Viewer({ viewer, close, edit, busy }) {
             )}
             <span>{current.size?.replace("x", " × ")}</span>
           </div>,
+          <button
+            key="detail"
+            title="作品详情"
+            aria-label="作品详情"
+            aria-pressed={details}
+            onClick={() => {
+              toggle(false);
+              showDetails(!details);
+            }}
+          >
+            <Info />
+          </button>,
           before && (
             <button
               key="compare"
@@ -106,8 +223,8 @@ export function Viewer({ viewer, close, edit, busy }) {
               title="原图对比"
               aria-pressed={compare}
               onClick={() => {
-                zoom.current?.changeZoom(1);
-                toggle(!compare);
+                if (compare) toggle(false);
+                else inspect(0);
               }}
             >
               <Columns2 />
@@ -170,50 +287,62 @@ export function Viewer({ viewer, close, edit, busy }) {
         iconClose: () => <X />,
         iconEnterFullscreen: () => <Maximize />,
         iconExitFullscreen: () => <Minimize />,
-        controls: () =>
-          compare && before ? (
-            <div
-              className="wipe"
-              style={{ "--cut": divider + "%" }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape") e.stopPropagation();
-              }}
-            >
-              <img src={current.src} alt="生成结果" />
-              <img src={before.src} alt="图 1" />
-              <span>图 1</span>
-              <span>结果</span>
-              <i />
-              <input
-                type="range"
-                aria-label="对比分界"
-                value={divider}
-                min="0"
-                max="100"
-                onChange={(e) => move(e.target.value)}
+        controls: () => (
+          <>
+            {details && (
+              <Details
+                key={index}
+                image={current}
+                inputs={inputs}
+                inspect={inspect}
+                close={() => showDetails(false)}
               />
-            </div>
-          ) : single ? null : (
-            <div
-              className="filmstrip"
-              ref={strip}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {images.map((image, n) => (
-                <button
-                  key={n}
-                  aria-current={index === n}
-                  aria-label={"查看第 " + (n + 1) + " 张"}
-                  onClick={() => setIndex(n)}
-                >
-                  <img loading="lazy" alt="" src={image.src} />
-                </button>
-              ))}
-            </div>
-          ),
+            )}
+            {compare && before ? (
+              <div
+                className="wipe"
+                style={{ "--cut": divider + "%" }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") e.stopPropagation();
+                }}
+              >
+                <img src={current.src} alt="生成结果" />
+                <img src={before.src} alt={"图 " + (source + 1)} />
+                <span>图 {source + 1}</span>
+                <span>结果</span>
+                <i />
+                <input
+                  type="range"
+                  aria-label="对比分界"
+                  value={divider}
+                  min="0"
+                  max="100"
+                  onChange={(e) => move(e.target.value)}
+                />
+              </div>
+            ) : single ? null : (
+              <div
+                className="filmstrip"
+                ref={strip}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {images.map((image, n) => (
+                  <button
+                    key={n}
+                    aria-current={index === n}
+                    aria-label={"查看第 " + (n + 1) + " 张"}
+                    onClick={() => setIndex(n)}
+                  >
+                    <img loading="lazy" alt="" src={image.src} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ),
       }}
     />
   );

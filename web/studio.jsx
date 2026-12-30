@@ -1,5 +1,12 @@
 import { Decision, More } from "./menu";
-import { Layers } from "lucide-react";
+import {
+  Layers,
+  Heart,
+  LayoutGrid,
+  Grid3X3,
+  ArrowUpDown,
+  ArrowUpRight,
+} from "lucide-react";
 import { combine, Combination } from "./combine";
 import { Viewer } from "./viewer";
 import { removeConversation } from "./library";
@@ -137,7 +144,50 @@ function Studio() {
   const list = items.filter((i) => !i.temporary);
   const [librarySearch, setLibrarySearch] = useState("");
   const [category, setCategory] = useState("全部");
-  useEffect(() => choose(null), [gallery, category, librarySearch]);
+  const [compact, setCompact] = useState(
+    () => localStorage.getItem("compact") === "1",
+  );
+  const [oldest, setOldest] = useState(false);
+  const [hearts, setHearts] = useState(() =>
+    JSON.parse(localStorage.getItem("galleryHearts") || "[]"),
+  );
+  useEffect(() => {
+    function sync(event) {
+      if (event.key === "galleryHearts")
+        setHearts(JSON.parse(event.newValue || "[]"));
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function favorite(id) {
+    const ids = JSON.parse(localStorage.getItem("galleryHearts") || "[]");
+    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+    localStorage.setItem("galleryHearts", JSON.stringify(next));
+    setHearts(next);
+  }
+  function heartButton(id) {
+    return (
+      <button onClick={() => favorite(id)}>
+        <Heart fill={hearts.includes(id) ? "currentColor" : "none"} />
+        {hearts.includes(id) ? "取消收藏" : "收藏作品"}
+      </button>
+    );
+  }
+  useEffect(() => {
+    if (!gallery) choose(null);
+  }, [gallery]);
+  const lookup = new Map(list.map((i) => [i.id, i]));
+  const picked = selection?.map((id) => lookup.get(id)).filter(Boolean) || [];
+  function addReferences(images) {
+    if (!images.length) return;
+    if (!refs.length) setSize("original");
+    setRefs((old) => [...old, ...images]);
+    setCompare(false);
+    showGallery(false);
+    requestAnimationFrame(() =>
+      document.querySelector(".composer textarea")?.focus(),
+    );
+  }
   const displayed = list.filter((image) => {
     const kind =
       image.parent || image.original || image.inputs?.length ? "改图" : "生图";
@@ -145,10 +195,13 @@ function Studio() {
       .join(" ")
       .toLowerCase();
     return (
-      (category === "全部" || kind === category) &&
+      (category === "全部" ||
+        kind === category ||
+        (category === "收藏" && hearts.includes(image.id))) &&
       text.includes(librarySearch.trim().toLowerCase())
     );
   });
+  if (oldest) displayed.reverse();
   const threads = new Map();
   for (const image of list) {
     const key = image.thread || image.id;
@@ -171,6 +224,7 @@ function Studio() {
     changes.current = channel;
     channel.onmessage = ({ data }) => {
       const ids = new Set(data.removed);
+      choose((old) => old?.filter((id) => !ids.has(id)) ?? null);
       setItems((old) => old.filter((row) => !ids.has(row.id)));
       if (data.thread) {
         drafts.current.delete(data.thread);
@@ -194,7 +248,7 @@ function Studio() {
     return new Promise((resolve) => setDecision({ ...config, resolve }));
   }
   async function removeSelection() {
-    const selected = displayed.filter((i) => selection.includes(i.id));
+    const selected = picked;
     if (
       !selected.length ||
       !(await ask({
@@ -518,9 +572,14 @@ function Studio() {
           block: "nearest",
           inline: "nearest",
         });
-        document
-          .querySelector(".composer textarea")
-          ?.focus({ preventScroll: true });
+        if (
+          !document.activeElement?.closest(
+            "select, input[type=range], .combine, .photo-view",
+          )
+        )
+          document
+            .querySelector(".composer textarea")
+            ?.focus({ preventScroll: true });
       });
     } catch (e) {
       note(
@@ -800,7 +859,14 @@ function Studio() {
                   </div>
                 )}
               {[...drafts.current]
-                .filter(([key]) => key !== current && !threads.has(key))
+                .filter(
+                  ([key, draft]) =>
+                    key !== current &&
+                    !threads.has(key) &&
+                    (draft.prompt || "参考图")
+                      .toLowerCase()
+                      .includes(query.toLowerCase()),
+                )
                 .map(([key, draft]) => (
                   <div className="threadLine" key={key}>
                     <button
@@ -910,7 +976,7 @@ function Studio() {
               {busy && <Thinking job={job} />}
               <div className="row">
                 <div className="filters">
-                  {["全部", "生图", "改图"].map((name) => (
+                  {["全部", "生图", "改图", "收藏"].map((name) => (
                     <button
                       key={name}
                       aria-pressed={name === category}
@@ -931,20 +997,58 @@ function Studio() {
                   />
                 </label>
                 <small>{displayed.length} 张</small>
+                <div className="views">
+                  <button
+                    aria-label="切换时间排序"
+                    title={oldest ? "最早优先" : "最新优先"}
+                    aria-pressed={oldest}
+                    onClick={() => setOldest(!oldest)}
+                  >
+                    <ArrowUpDown />
+                    {oldest ? "最早" : "最新"}
+                  </button>
+                  <button
+                    aria-label="紧凑视图"
+                    title="切换缩略图大小"
+                    aria-pressed={compact}
+                    onClick={() => {
+                      localStorage.setItem("compact", compact ? "0" : "1");
+                      setCompact(!compact);
+                    }}
+                  >
+                    {compact ? <LayoutGrid /> : <Grid3X3 />}
+                  </button>
+                </div>
                 <div className="bulk">
                   {selection ? (
                     <>
                       <button
-                        onClick={() => choose(displayed.map((i) => i.id))}
+                        disabled={!displayed.length}
+                        onClick={() =>
+                          choose([
+                            ...new Set([
+                              ...selection,
+                              ...displayed.map((i) => i.id),
+                            ]),
+                          ])
+                        }
                       >
                         全选
                       </button>
                       <button
+                        className="add-selected"
+                        disabled={!picked.length || busy || reading}
+                        onClick={() => addReferences(picked)}
+                      >
+                        <ImagePlus />
+                        用作参考 ({picked.length})
+                      </button>
+                      <button
                         className="danger"
-                        disabled={!selection.length || busy}
+                        disabled={!picked.length || busy}
                         onClick={removeSelection}
                       >
-                        删除所选 ({selection.length})
+                        删除所选
                       </button>
                       <button onClick={() => choose(null)}>取消</button>
                     </>
@@ -963,7 +1067,13 @@ function Studio() {
                 </button>
               </div>
 
-              {list.length === 0 && <p>作品库为空，生成的图片会保存在这里。</p>}
+              {list.length === 0 && (
+                <div className="noresults">
+                  <Images />
+                  <p>作品库为空，生成的图片会保存在这里。</p>
+                  <button onClick={() => showGallery(false)}>去创作</button>
+                </div>
+              )}
               {list.length > 0 && !displayed.length && (
                 <div className="noresults">
                   没有匹配的作品
@@ -977,10 +1087,13 @@ function Studio() {
                   </button>
                 </div>
               )}
-              <div className="grid">
+              <div className={compact ? "grid compact" : "grid"}>
                 {displayed.map((i, index) => (
                   <article key={i.id}>
                     <button
+                      data-order={
+                        selection ? selection.indexOf(i.id) + 1 : undefined
+                      }
                       aria-pressed={selection?.includes(i.id)}
                       onClick={() =>
                         selection
@@ -993,6 +1106,13 @@ function Studio() {
                       }
                     >
                       <img loading="lazy" src={i.src} alt={i.prompt} />
+                      {hearts.includes(i.id) && (
+                        <Heart
+                          className="marked"
+                          fill="currentColor"
+                          size={14}
+                        />
+                      )}
                       <span>{i.prompt}</span>
                       <small>
                         {i.size} {i.parent || i.original ? " · 改图" : ""}
@@ -1000,6 +1120,7 @@ function Studio() {
                     </button>
                     {!selection && (
                       <More label="作品操作">
+                        {heartButton(i.id)}
                         <button onClick={() => preview(displayed, index)}>
                           <Expand />
                           放大预览
@@ -1010,12 +1131,7 @@ function Studio() {
                         </button>
                         <button
                           disabled={busy}
-                          onClick={() => {
-                            if (!refs.length) setSize("original");
-                            setRefs((old) => [...old, i]);
-                            setCompare(false);
-                            showGallery(false);
-                          }}
+                          onClick={() => addReferences([i])}
                         >
                           <ImagePlus />
                           添加为参考图
@@ -1130,6 +1246,7 @@ function Studio() {
                             {!row.pending && (
                               <ActionBarPrimitive.Root className="actions">
                                 <More label="图片操作">
+                                  {heartButton(row.id)}
                                   {!row.legacy && (
                                     <button
                                       disabled={busy || reading}
@@ -1372,6 +1489,23 @@ function Studio() {
                       </select>
                       <ChevronDown />
                     </label>
+                    {list.length > 0 && (
+                      <button
+                        type="button"
+                        className="pick-library"
+                        aria-label="从作品库选图"
+                        title="从作品库选图"
+                        disabled={busy || reading}
+                        onClick={() => {
+                          setLibrarySearch("");
+                          setCategory("全部");
+                          choose([]);
+                          showGallery(true);
+                        }}
+                      >
+                        <Images />
+                      </button>
+                    )}
                     <ComposerPrimitive.Send
                       className="send"
                       aria-label={ref ? "生成改图" : "生成"}
@@ -1397,15 +1531,23 @@ function Studio() {
                         "水彩插画",
                         "山间的小火车驶过茶田，远处云海翻涌，湿画法水彩，保留纸张纹理",
                       ],
-                    ].map(([name, value]) => (
+                    ].map(([name, value], index) => (
                       <button
                         key={name}
+                        aria-label={name}
                         onClick={() => {
                           setPrompt(value);
                           document.querySelector(".composer textarea")?.focus();
                         }}
                       >
-                        {name}
+                        <i aria-hidden="true" />
+                        <span>
+                          {name}
+                          <small>
+                            {["雨夜霓虹", "海岸美术馆", "山间列车"][index]}
+                          </small>
+                        </span>
+                        <ArrowUpRight />
                       </button>
                     ))}
                   </div>

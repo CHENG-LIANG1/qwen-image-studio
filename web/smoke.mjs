@@ -10,16 +10,17 @@ try {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
   const slider = (name) => page.getByRole("slider", { name, exact: true });
-  let sent;
+  let sent,
+    job = 0;
   const html = readFileSync("../index.html", "utf8");
   await page.route("http://localhost:8368/", (route) =>
     route.fulfill({ body: html, contentType: "text/html" }),
   );
   await page.route("**/sdcpp/v1/img_gen", (route) => {
     sent = route.request().postDataJSON();
-    return route.fulfill({ json: { id: "demo" } });
+    return route.fulfill({ json: { id: "demo" + ++job } });
   });
-  await page.route("**/jobs/demo", (route) =>
+  await page.route("**/jobs/demo*", (route) =>
     route.fulfill({
       json: {
         status: "completed",
@@ -42,15 +43,13 @@ try {
       return c.toDataURL().split(",")[1];
     }),
   );
-  await page
-    .locator("input[type=file]")
-    .setInputFiles(
-      files.map((data, i) => ({
-        name: i + ".png",
-        mimeType: "image/png",
-        buffer: Buffer.from(data, "base64"),
-      })),
-    );
+  await page.locator("input[type=file]").setInputFiles(
+    files.map((data, i) => ({
+      name: i + ".png",
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    })),
+  );
   await page.getByLabel("组合方式").selectOption("split");
   await slider("缩放").press("ArrowRight");
   await click("下图");
@@ -68,10 +67,55 @@ try {
   await click("生成改图");
   await page.locator(".answer img").first().click();
   assert.ok(sent.ref_images[0] === preview);
+  await click("作品详情");
+  await page.locator(".source-list button").nth(1).click();
+  assert.ok(
+    (await page.locator(".wipe img").last().getAttribute("src")).endsWith(
+      files[1],
+    ),
+  );
+  await click("原图对比");
   await click("原图对比");
   await slider("对比分界").press("ArrowRight");
   assert.equal(await slider("对比分界").inputValue(), "51");
   await click("关闭");
+  await page.locator("aside>button").last().click();
+  await click("作品操作");
+  await page.getByRole("menuitem", { name: "收藏作品" }).click();
+  await click("收藏");
+  assert.equal(await page.locator(".grid article").count(), 1);
+  await click("紧凑视图");
+  await click("切换时间排序");
+  await click("返回创作");
+  await page.reload();
+  await page.locator(".answer img").first().waitFor();
+  await page.getByRole("textbox").fill("第二张");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "color.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(files[1], "base64"),
+    });
+  await page.locator(".thumb img").waitFor();
+  await click("生成改图");
+  await page.locator(".answer img").nth(1).waitFor();
+  await click("从作品库选图");
+  await click("收藏");
+  await page.locator(".grid.compact img").first().click();
+  await click("全部");
+  await page.locator(".grid article").first().locator("img").click();
+  await click("用作参考 (2)");
+  await page.locator(".thumb img").nth(1).waitFor();
+  assert.ok(
+    (await page.locator(".thumb img").first().getAttribute("src")) === preview,
+  );
+  assert.ok(
+    (await page.locator(".thumb img").nth(1).getAttribute("src")).endsWith(
+      files[1],
+    ),
+  );
+  await page.locator(".thumb img").first().waitFor();
   await page.locator("aside>button").last().click();
   await click("选择");
   await click("全选");
@@ -79,11 +123,13 @@ try {
   await click("删除");
   await page.getByText(/作品库为空/).waitFor();
   await page.reload();
+  await page.locator(".thumb img").first().waitFor();
+  await click("新建对话");
   await click("胶片摄影");
   assert.equal(await page.locator(".answer img").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS draft, composite, preview comparison, batch deletion and reload",
+    "PASS draft, composite, comparison, favorites, ordered selection, deletion and reload",
   );
 } finally {
   await browser.close();
