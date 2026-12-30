@@ -45,7 +45,11 @@ function Details({ image, inputs, inspect, close, actions }) {
     >
       <div className="row">
         <strong>{t("作品详情")}</strong>
-        <Button aria-label={t("收起详情")} onClick={close}>
+        <Button
+          title={t("收起详情")}
+          aria-label={t("收起详情")}
+          onClick={close}
+        >
           <X />
         </Button>
       </div>
@@ -135,7 +139,7 @@ function ViewerControl({ action, disabled }) {
       disabled={disabled}
       className={
         "yarl__button" +
-        (action === "close" ? "" : " yarl__navigation_" + action)
+        (action === "close" ? " viewer-close" : " yarl__navigation_" + action)
       }
       aria-label={label}
       title={label}
@@ -153,6 +157,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
   const images = viewer.images;
   const [index, setIndex] = useState(viewer.index);
   const [scale, setScale] = useState(1);
+  const [maxScale, setMaxScale] = useState(Infinity);
   const zoom = useRef(null);
   const strip = useRef(null);
   const current = images[index];
@@ -237,7 +242,10 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                   setIndex(n);
                 }
               },
-              zoom: ({ zoom }) => setScale(zoom),
+              zoom: ({ zoom: level }) => {
+                setScale(level);
+                setMaxScale(zoom.current?.maxZoom ?? Infinity);
+              },
             }}
             carousel={{ finite: true, padding: 0, preload: 1 }}
             animation={{ fade: 145, swipe: 210, zoom: 180 }}
@@ -294,6 +302,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                 !compare && (
                   <div className="scale-tools" key="zoomTools">
                     <Button
+                      title={t("缩小")}
                       aria-label={t("缩小")}
                       disabled={scale <= 1}
                       onClick={() => zoom.current?.zoomOut()}
@@ -308,6 +317,8 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                       {Math.round(scale * 100)}%
                     </Button>
                     <Button
+                      disabled={scale >= maxScale}
+                      title={t("放大")}
                       aria-label={t("放大")}
                       onClick={() => zoom.current?.zoomIn()}
                     >
@@ -318,6 +329,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                 <Button
                   className="viewer-edit"
                   key="edit"
+                  title={t("继续修改")}
                   aria-label={t("继续修改")}
                   disabled={busy}
                   onClick={() => {

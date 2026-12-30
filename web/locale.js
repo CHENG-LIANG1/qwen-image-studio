@@ -1,4 +1,9 @@
 const en = {
+  正在加载模型: "Loading model",
+  正在整理对话: "Summarizing conversation",
+  正在思考: "Thinking",
+  正在停止: "Stopping",
+  正在绘制: "Creating image",
   编辑问题: "Edit prompt",
   重新回答: "Try again",
   设置: "Settings",

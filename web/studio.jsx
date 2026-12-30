@@ -13,6 +13,7 @@ import { route, latest, converse, unload } from "./chat";
 import { Decision, More } from "./menu";
 import {
   Layers,
+  SquarePen,
   Reply,
   Quote,
   SquareDashed,
@@ -59,11 +60,11 @@ import {
   Scan,
   Columns2,
   ChevronDown,
-  Activity,
+  ChevronRight,
   Undo2,
   Trash2,
 } from "lucide-react";
-import { Progress } from "./ui/progress";
+
 import { submit, request, time, stages } from "./jobs";
 import { library, initial, asData } from "./library";
 
@@ -107,104 +108,114 @@ function CodeBlock({ children }) {
     </div>
   );
 }
-function Thinking({ job }) {
+function StopButton({ job }) {
+  return (
+    <ComposerPrimitive.Cancel
+      render={<Button />}
+      className="stop"
+      aria-label={t("中断")}
+      title={t("中断")}
+      disabled={!job.chat && (!job.id || job.stopping || job.cancel_requested)}
+    >
+      <Square fill="currentColor" />
+    </ComposerPrimitive.Cancel>
+  );
+}
+function StudioLoader() {
+  return (
+    <span className="studio-loader" aria-hidden="true">
+      <span className="loader-stack">
+        {[0, 1, 2].map((layer) => (
+          <span className="loader-slab" key={layer}>
+            <span className="slab-top" />
+            {[0, 90, 180, 270].map((angle) => (
+              <span
+                key={angle}
+                className="slab-edge"
+                style={{ "--side": angle + "deg" }}
+              />
+            ))}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+function Thinking({ job, inGallery = false }) {
   const [, tick] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => tick((i) => i + 1), 1000);
-    return () => clearInterval(id);
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
   }, []);
-  const elapsed = <time>{time(Math.max(0, Date.now() - job.localStart))}</time>;
-  if (job.chat) {
-    const labels = {
-      loading:
-        (language === "en" ? "Loading " : "加载 ") +
-        (job.phase?.model || "Qwen3-VL"),
-      checking: t("连接问答模型"),
-      budget: t("计算上下文用量"),
-      summary: t("压缩早期对话"),
+  const duration = Math.max(0, Date.now() - job.localStart);
+  const phase = job.phase || {};
+  const p = job.progress || {};
+  const chatStage =
+    {
+      loading: phase.model
+        ? (language === "en" ? "Loading " : "正在加载 ") + phase.model
+        : t("正在加载模型"),
+      summary: t("正在整理对话"),
       summarized: t("摘要已保存"),
-      context: job.auto ? t("识别请求类型") : t("读取上下文"),
-    };
-    const phase = job.phase || {};
-    const label = job.answer
+    }[phase.stage] || t("正在思考");
+  const stopping = job.stopping || job.cancel_requested;
+  const label = job.chat
+    ? job.answer
       ? t("正在回答")
-      : labels[phase.stage] || t("准备问答模型");
-    const pct =
-      phase.total > 1
-        ? Math.floor((phase.completed * 100) / phase.total)
-        : null;
-    return (
-      <section className="thinking chat-status">
-        <div className="row">
-          <Activity />
-          <strong>{label}</strong>
-          {phase.stage === "summary" && (
-            <small>
-              {Math.min(phase.total, phase.completed + 1)} / {phase.total}
-            </small>
-          )}
-          {elapsed}
-          <ComposerPrimitive.Cancel render={<Button />} className="stop">
-            <Square size={12} fill="currentColor" />
-            {t("中断")}
-          </ComposerPrimitive.Cancel>
-        </div>
-        <Progress
-          aria-label={label}
-
-          value={pct}
-        />
-      </section>
-    );
-  }
-  const p = job.progress || {},
-    steps = p.unit === "steps" && p.total > 0;
-  const percent =
-    steps || (p.total > 0 && ["tensors", "images"].includes(p.unit))
-      ? Math.round((100 * (p.completed || 0)) / p.total)
-      : null;
+      : chatStage
+    : stopping
+      ? t("正在停止")
+      : p.stage === "sampling"
+        ? t("正在绘制")
+        : t(stages[p.stage]) || job.phase || t("提交绘图任务");
+  const progress =
+    !job.chat &&
+    !stopping &&
+    p.total > 0 &&
+    ["steps", "images", "tensors"].includes(p.unit);
+  const count = progress ? Math.min(p.total, p.completed || 0) : 0;
+  const status = (
+    <>
+      {!stopping && <StudioLoader />}
+      <span className="stage-text" role="status">
+        {label}
+      </span>
+      {progress && (
+        <small>
+          {p.unit === "steps" ? count + " / " + p.total + " · " : ""}
+          {Math.round((100 * count) / p.total)}%
+        </small>
+      )}
+      {job.chat && phase.stage === "summary" && phase.total > 1 && (
+        <small>
+          {phase.completed + 1} / {phase.total}
+        </small>
+      )}
+      {job.queue_position > 0 && (
+        <small>
+          {t("队列位置")} {job.queue_position}
+        </small>
+      )}
+      {duration >= 3000 && <time>{time(duration)}</time>}
+    </>
+  );
   return (
-    <section className="thinking" aria-live="polite">
-      <div className="row">
-        <Activity size={17} />
-        <strong>
-          {job.stopping || job.cancel_requested
-            ? t("已请求中断，等待模型停止")
-            : t(stages[p.stage]) || job.phase || t("提交绘图任务")}
-        </strong>
-        {percent !== null && !steps && <span>{percent}%</span>}
-        {steps && (
-          <span>
-            {t("第")} {p.completed || 0} / {p.total} {t("步 ·")} {percent}%
-          </span>
-        )}
-        {job.queue_position > 0 && (
-          <span>
-            {t("队列位置")} {job.queue_position}
-          </span>
-        )}
-        <time>{time(Math.max(0, Date.now() - job.localStart))}</time>
-        <ComposerPrimitive.Cancel
-          render={<Button />}
-          className="stop"
-          disabled={!job.id || job.stopping || job.cancel_requested}
-        >
-          <Square size={12} fill="currentColor" />
-          {t("中断")}
-        </ComposerPrimitive.Cancel>
-      </div>
-      <Progress
-        aria-label={steps ? t("采样进度") : t("阶段进度")}
-
-        value={percent}
-      />
-      <details open>
-        <summary>{t("Thinking · 处理记录")}</summary>
-        <div className="trace">
-          {job.trace?.map(t).join("  →  ") || t("正在连接本机模型")}
-        </div>
-      </details>
-    </section>
+    <div className="thinking">
+      {job.chat ? (
+        <div className="stage-line">{status}</div>
+      ) : (
+        <details>
+          <summary className="stage-line" aria-label={t("Thinking · 处理记录")}>
+            {status}
+            <ChevronRight />
+          </summary>
+          <div className="trace">
+            {job.trace?.map(t).join("  →  ") || t("正在连接本机模型")}
+          </div>
+        </details>
+      )}
+      {inGallery && <StopButton job={job} />}
+    </div>
   );
 }
 function Studio() {
@@ -275,8 +286,29 @@ function Studio() {
   const [tile, setTile] = useState(
     () => Number(localStorage.getItem("tile")) || 260,
   );
+  const [visibleDate, setVisibleDate] = useState("");
+  function trackDate(e) {
+    const el = e.currentTarget;
+    const line =
+      el.querySelector(".library-tools").getBoundingClientRect().bottom + 28;
+    let date = "";
+    for (const section of el.querySelectorAll(".day")) {
+      if (section.getBoundingClientRect().top > line) break;
+      date = section.dataset.date;
+    }
+    if (
+      el.scrollTop > 0 &&
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+    )
+      date = el.querySelector(".day:last-child")?.dataset.date || date;
+    setVisibleDate(date);
+  }
   const [shape, changeShape] = useState("全部比例");
   const [oldest, setOldest] = useState(false);
+  useEffect(
+    () => setVisibleDate(""),
+    [gallery, category, shape, librarySearch, oldest],
+  );
   const [hearts, setHearts] = useState(() =>
     JSON.parse(localStorage.getItem("galleryHearts") || "[]"),
   );
@@ -296,7 +328,7 @@ function Studio() {
   }
   function heartButton(id) {
     return (
-      <Button onClick={() => favorite(id)}>
+      <Button data-favorite={hearts.includes(id)} onClick={() => favorite(id)}>
         <Heart fill={hearts.includes(id) ? "currentColor" : "none"} />
         {hearts.includes(id) ? t("取消收藏") : t("收藏作品")}
       </Button>
@@ -504,7 +536,7 @@ function Studio() {
       role: "assistant",
       id: row.id,
       content: row.chat
-        ? [{ type: "text", text: row.answer || "…" }]
+        ? [{ type: "text", text: row.answer || "" }]
         : src
           ? [{ type: "image", image: src }]
           : [],
@@ -1214,9 +1246,11 @@ function Studio() {
             className="new"
             disabled={busy || reading}
           >
+            <SquarePen />
             {t("新建对话")}
           </ThreadListPrimitive.New>
           <Button
+            aria-current={gallery ? "page" : undefined}
             className={gallery ? "active" : ""}
             onClick={() => {
               showGallery(true);
@@ -1241,7 +1275,7 @@ function Studio() {
               {!threads.has(current) &&
                 !query &&
                 (busy || prompt.trim() || refs.length > 0) && (
-                  <div className="threadLine active">
+                  <div className={gallery ? "threadLine" : "threadLine active"}>
                     <Button onClick={() => showGallery(false)}>
                       <span>{job?.prompt || prompt || t("参考图草稿")}</span>
                     </Button>
@@ -1304,6 +1338,9 @@ function Studio() {
                     >
                       <ThreadListItemPrimitive.Trigger
                         render={<Button />}
+                        aria-current={
+                          current === thread.id && !gallery ? "page" : undefined
+                        }
                         title={thread.title}
                         disabled={busy || reading}
                         onClick={() => {
@@ -1357,6 +1394,8 @@ function Studio() {
           <header>
             <Button
               aria-label={t("切换侧栏")}
+              title={t("切换侧栏")}
+              aria-expanded={!collapsed}
               onClick={() => collapse(!collapsed)}
             >
               <PanelLeft />
@@ -1385,6 +1424,15 @@ function Studio() {
                   ? models.current("image")?.name || "Qwen-Image 2.1 Turbo"
                   : t("Qwen · 本地")}
             </span>
+            {gallery && (
+              <Button
+                className="back-studio"
+                onClick={() => showGallery(false)}
+              >
+                <ArrowLeft />
+                {t("返回创作")}
+              </Button>
+            )}
             {!gallery && turns.length > 0 && (
               <More label={t("当前对话操作")}>
                 <Button
@@ -1404,9 +1452,9 @@ function Studio() {
           </header>
           {drag && <div className="drag">{t("松开以添加参考图")}</div>}
           {gallery ? (
-            <section className="library">
-              {busy && <Thinking job={job} />}
-              <div className="row">
+            <section className="library" onScroll={trackDate}>
+              {busy && <Thinking job={job} inGallery />}
+              <div className="row library-tools">
                 <div className="filters">
                   {["全部", "生图", "改图", "收藏"].map((name) => (
                     <Button
@@ -1532,10 +1580,6 @@ function Studio() {
                     </Button>
                   )}
                 </div>
-                <Button onClick={() => showGallery(false)}>
-                  <ArrowLeft />
-                  {t("返回创作")}
-                </Button>
               </div>
 
               {list.length === 0 && (
@@ -1567,6 +1611,11 @@ function Studio() {
                   {[...days.keys()].map((date, n) => (
                     <Button
                       key={date}
+                      aria-current={
+                        (days.has(visibleDate) ? visibleDate === date : n === 0)
+                          ? "date"
+                          : undefined
+                      }
                       onClick={() =>
                         document
                           .getElementById("group-" + n)
@@ -1579,7 +1628,12 @@ function Studio() {
                 </div>
               )}
               {[...days].map(([date, entries], n) => (
-                <section className="day" key={date} id={"group-" + n}>
+                <section
+                  className="day"
+                  data-date={date}
+                  key={date}
+                  id={"group-" + n}
+                >
                   <h3>
                     {date}
                     <small>
@@ -1836,29 +1890,33 @@ function Studio() {
                               </ActionBarPrimitive.Root>
                             )}
                           </div>
-                          <div className="prose">
-                            <Markdown
-                              remarkPlugins={[remarkGfm]}
-                              components={{
-                                pre: CodeBlock,
-                                img: ({ alt }) => <span>{alt}</span>,
-                                a: ({ href, children }) =>
-                                  /^https?:\/\//.test(href || "") ? (
-                                    <a
-                                      href={href}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                    >
-                                      {children}
-                                    </a>
-                                  ) : (
-                                    <span>{children}</span>
-                                  ),
-                              }}
-                            >
-                              {row.answer || "…"}
-                            </Markdown>
-                          </div>
+                          {row.pending && !row.answer ? (
+                            <Thinking job={row} />
+                          ) : (
+                            <div className="prose">
+                              <Markdown
+                                remarkPlugins={[remarkGfm]}
+                                components={{
+                                  pre: CodeBlock,
+                                  img: ({ alt }) => <span>{alt}</span>,
+                                  a: ({ href, children }) =>
+                                    /^https?:\/\//.test(href || "") ? (
+                                      <a
+                                        href={href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        {children}
+                                      </a>
+                                    ) : (
+                                      <span>{children}</span>
+                                    ),
+                                }}
+                              >
+                                {row.answer || "…"}
+                              </Markdown>
+                            </div>
+                          )}
                         </MessagePrimitive.Root>
                       );
                     const src = row.pending
@@ -1880,7 +1938,13 @@ function Studio() {
                       <MessagePrimitive.Root asChild>
                         <article
                           id={"turn-" + row.id}
-                          className={compare === row.id ? "comparing" : ""}
+                          className={
+                            compare === row.id
+                              ? "comparing"
+                              : row.pending
+                                ? "rendering"
+                                : ""
+                          }
                           style={{
                             "--ratio":
                               row.size.split("x")[0] / row.size.split("x")[1],
@@ -1996,6 +2060,7 @@ function Studio() {
                               </ActionBarPrimitive.Root>
                             )}
                           </div>
+                          {row.pending && <Thinking job={row} />}
                           <div className="answer">
                             {compare === row.id && parent && (
                               <Button
@@ -2046,7 +2111,6 @@ function Studio() {
                 </ThreadPrimitive.ScrollToBottom>
               </ThreadPrimitive.Viewport>
               <div className="dock">
-                {busy && <Thinking job={job} />}
                 {notice && <Notice>{notice}</Notice>}
                 {ref && size === "original" && (
                   <small className="resolution">
@@ -2220,25 +2284,29 @@ function Studio() {
                         <Images />
                       </Button>
                     )}
-                    <ComposerPrimitive.Send
-                      render={<Button />}
-                      className="send"
-                      aria-label={
-                        mode === "聊天"
-                          ? t("发送")
-                          : ref
-                            ? t("生成改图")
-                            : t("生成")
-                      }
-                      title={
-                        prefs.shortcut === "ctrlEnter"
-                          ? t("⌘ / Ctrl + Enter 发送")
-                          : t("Enter 发送，Shift + Enter 换行")
-                      }
-                      disabled={busy || reading || !prompt.trim()}
-                    >
-                      <ArrowUp />
-                    </ComposerPrimitive.Send>
+                    {job ? (
+                      <StopButton job={job} />
+                    ) : (
+                      <ComposerPrimitive.Send
+                        render={<Button />}
+                        className="send"
+                        aria-label={
+                          mode === "聊天"
+                            ? t("发送")
+                            : ref
+                              ? t("生成改图")
+                              : t("生成")
+                        }
+                        title={
+                          prefs.shortcut === "ctrlEnter"
+                            ? t("⌘ / Ctrl + Enter 发送")
+                            : t("Enter 发送，Shift + Enter 换行")
+                        }
+                        disabled={busy || reading || !prompt.trim()}
+                      >
+                        <ArrowUp />
+                      </ComposerPrimitive.Send>
+                    )}
                   </div>
                 </ComposerPrimitive.Root>
                 {!turns.length && !busy && !refs.length && !prompt && (

@@ -36,7 +36,36 @@ try {
   };
   const conversations = [],
     requests = [];
-  await page.route("http://127.0.0.1:8369/**", (r) => {
+  let releaseChat, releaseImage;
+  const chatWait = new Promise((resolve) => (releaseChat = resolve));
+  const imageWait = new Promise((resolve) => (releaseImage = resolve));
+  async function checkWaiting() {
+    await page.locator(".feed .thinking .stage-text").waitFor();
+    const loader = page.locator(".feed .studio-loader");
+    assert.equal(await loader.locator(".loader-slab").count(), 3);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await loader.evaluate((el) => el.getAnimations({ subtree: true }).length),
+      0,
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    assert.equal(
+      await page
+        .locator(".dock .thinking, .conversation [role=progressbar]")
+        .count(),
+      0,
+    );
+    const stop = page.getByRole("button", { name: "中断", exact: true });
+    const centered = await stop.evaluate((button) => {
+      const rect = button.getBoundingClientRect(),
+        icon = button.querySelector("svg").getBoundingClientRect();
+      return (
+        Math.abs(rect.left + rect.width / 2 - icon.left - icon.width / 2) < 1
+      );
+    });
+    assert.ok(centered, "Stop icon must be centered");
+  }
+  await page.route("http://127.0.0.1:8369/**", async (r) => {
     if (r.request().url().endsWith("/models"))
       return r.fulfill({
         json: {
@@ -79,6 +108,7 @@ try {
     if (r.request().url().endsWith("/release"))
       return r.fulfill({ status: 204 });
     const messages = r.request().postDataJSON().messages;
+    if (!conversations.length) await chatWait;
     conversations.push(messages);
     requests.push(r.request().postDataJSON());
     const status = (studio) => "data: " + JSON.stringify({ studio }) + "\n\n";
@@ -102,18 +132,21 @@ try {
     sent = route.request().postDataJSON();
     return route.fulfill({ json: { id: "demo" + ++job } });
   });
-  await page.route("**/jobs/demo*", (route) =>
-    route.fulfill({
+  await page.route("**/jobs/demo*", async (route) => {
+    await imageWait;
+    return route.fulfill({
       json: {
         status: "completed",
         result: { images: [{ b64_json: sent.ref_images[0].split(",")[1] }] },
       },
-    }),
-  );
+    });
+  });
   await page.goto("http://localhost:8368/");
   await click("新建对话");
   await page.getByRole("textbox").fill("记住名字青松");
   await page.getByRole("textbox").press("Enter");
+  await checkWaiting();
+  releaseChat();
   await page.locator(".text-reply strong").waitFor();
   await page.reload();
   await page.locator(".text-reply strong").waitFor();
@@ -227,6 +260,8 @@ try {
   await page.locator(".combine img").waitFor();
   const preview = await page.locator(".combine img").getAttribute("src");
   await click("生成改图");
+  await checkWaiting();
+  releaseImage();
   await page.locator(".answer img").first().click();
   assert.ok(sent.ref_images[0] === preview);
   await checkControls();
@@ -245,8 +280,26 @@ try {
   await click("关闭");
   await page.locator("aside>button").last().click();
   await checkControls();
+  assert.equal(
+    await page
+      .locator(".day .grid")
+      .first()
+      .evaluate((e) => getComputedStyle(e).display),
+    "block",
+  );
   await click("方格视图");
   await page.locator(".grid.squares").first().waitFor();
+  const squareTile = await page
+    .locator(".grid.squares img")
+    .first()
+    .boundingBox();
+  assert.ok(Math.abs(squareTile.width - squareTile.height) < 1);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "方格视图" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   await slider("缩略图大小").press("ArrowRight");
   await pick("按比例筛选", "竖图");
   await page.getByLabel("搜索作品").fill("no-matching-work");
