@@ -1,3 +1,6 @@
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { route, latest, converse, unload } from "./chat";
 import { Decision, More } from "./menu";
 import {
   Layers,
@@ -72,6 +75,25 @@ const sizes = [
   "1024x1024",
 ];
 function Thinking({ job }) {
+  if (job.chat)
+    return (
+      <section className="thinking chat-status">
+        <div className="row">
+          <Activity />
+          <strong>
+            {job.answer
+              ? "正在回答"
+              : job.auto
+                ? "正在理解请求"
+                : "正在准备回答"}
+          </strong>
+          <ComposerPrimitive.Cancel className="stop">
+            <Square size={12} fill="currentColor" />
+            中断
+          </ComposerPrimitive.Cancel>
+        </div>
+      </section>
+    );
   const p = job.progress || {},
     steps = p.unit === "steps" && p.total > 0;
   const percent =
@@ -117,6 +139,13 @@ function Thinking({ job }) {
   );
 }
 function Studio() {
+  const [mode, setMode] = useState(
+    () => sessionStorage.getItem("studioMode") || "自动",
+  );
+  useEffect(() => {
+    sessionStorage.setItem("studioMode", mode);
+  }, [mode]);
+  const abortChat = useRef(null);
   const [split, setSplit] = useState(0);
   const [query, search] = useState("");
   const [titles, setTitles] = useState(() =>
@@ -151,7 +180,8 @@ function Studio() {
   const [ready, setReady] = useState(false);
   const [selection, choose] = useState(null);
   const drafts = useRef(new Map());
-  const list = items.filter((i) => !i.temporary);
+  const history = items.filter((i) => !i.temporary);
+  const list = history.filter((i) => !i.chat);
   const [librarySearch, setLibrarySearch] = useState("");
   const [category, setCategory] = useState("全部");
   const [compact, setCompact] = useState(
@@ -232,7 +262,7 @@ function Studio() {
     days.get(label).push({ image, index });
   });
   const threads = new Map();
-  for (const image of list) {
+  for (const image of history) {
     const key = image.thread || image.id;
     if (!threads.has(key)) threads.set(key, []);
     threads.get(key).push(image);
@@ -314,8 +344,10 @@ function Studio() {
       !(await ask({
         title: "删除这段对话？",
         detail: rows.length
-          ? "将同时移除作品库中的 " +
+          ? "将删除 " +
             rows.length +
+            " 轮对话和作品库中的 " +
+            rows.filter((i) => !i.chat).length +
             " 张作品，已下载的文件会保留。"
           : "这份草稿将被删除。",
       }))
@@ -368,7 +400,11 @@ function Studio() {
     const result = {
       role: "assistant",
       id: row.id,
-      content: src ? [{ type: "image", image: src }] : [],
+      content: row.chat
+        ? [{ type: "text", text: row.answer || "…" }]
+        : src
+          ? [{ type: "image", image: src }]
+          : [],
       status: row.pending
         ? { type: "running" }
         : { type: "complete", reason: "stop" },
@@ -400,7 +436,7 @@ function Studio() {
     isRunning: busy,
     isSendDisabled: reading || busy,
     onNew: async (message) =>
-      start(message.content.find((part) => part.type === "text")?.text || ""),
+      send(message.content.find((part) => part.type === "text")?.text || ""),
     onCancel: stop,
     adapters: {
       threadList: {
@@ -526,6 +562,7 @@ function Studio() {
     }
   }
   function reset() {
+    setMode("自动");
     search("");
     switchThread(crypto.randomUUID());
     requestAnimationFrame(() =>
@@ -559,6 +596,7 @@ function Studio() {
   }
   function follow(image) {
     if (busy || reading) return;
+    setMode("自动");
     const key = image.thread || image.id;
     const same = key === current;
     const saved = same ? { prompt, refs } : drafts.current.get(key);
@@ -603,6 +641,7 @@ function Studio() {
     ];
   }
   function edit(i) {
+    setMode("绘图");
     open(i);
     setRefs([i]);
     setSize("original");
@@ -682,7 +721,112 @@ function Studio() {
   useEffect(() => {
     if (refs.length !== 2) setSplit(0);
   }, [refs.length]);
-  async function start(text, source = refs, target = outputSize, cut = split) {
+  async function send(text) {
+    if (!text.trim() || busy || reading) return;
+    const intent = route(text, mode, refs, turns);
+    const last = latest(turns);
+    let kind = intent,
+      body = text;
+    if (intent === "AUTO" || intent === "CHAT") {
+      const controller = new AbortController();
+      abortChat.current = controller;
+      note("");
+      setJob({
+        chat: true,
+        auto: intent === "AUTO",
+        prompt: text,
+        thread: current,
+        inputs: refs,
+        answer: "",
+      });
+      try {
+        const result = await converse(
+          text,
+          turns,
+          refs,
+          intent,
+          controller.signal,
+          (answer) => {
+            setJob((old) => (old?.chat ? { ...old, answer } : old));
+            const node = feed.current;
+            if (
+              node &&
+              node.scrollHeight - node.scrollTop - node.clientHeight < 100
+            )
+              requestAnimationFrame(() => (node.scrollTop = node.scrollHeight));
+          },
+        );
+        controller.signal.throwIfAborted();
+        kind = result.kind;
+        body = result.body;
+        if (kind === "CHAT") {
+          const row = {
+            id: crypto.randomUUID(),
+            thread: current,
+            prompt: text,
+            answer: body,
+            chat: true,
+            created: Date.now(),
+            inputs: result.inputs.map(({ src, id, size, prompt }) => ({
+              src,
+              id,
+              size,
+              prompt,
+            })),
+          };
+          await library("put", row);
+          drafts.current.delete(current);
+          await library("delete", "draft:" + current).catch(() => {});
+          setItems((old) => [row, ...old]);
+          setPrompt("");
+          setRefs([]);
+          setSize("768x768");
+          setCompare(false);
+          setJob(null);
+          return;
+        }
+      } catch (error) {
+        setJob(null);
+        setPrompt(text);
+        note(
+          controller.signal.aborted
+            ? "回答已中断"
+            : error.name === "TypeError"
+              ? "无法连接本地问答服务，请重新启动工作台"
+              : error.message,
+        );
+        return;
+      } finally {
+        abortChat.current = null;
+      }
+    }
+    const useLast = kind === "EDIT" && !refs.length;
+    if (useLast && !last) {
+      setJob(null);
+      setPrompt(text);
+      note("请先添加要修改的图片");
+      return;
+    }
+    const source = useLast
+      ? [
+          {
+            id: last.id,
+            src: last.src,
+            prompt: last.prompt,
+            size: last.size,
+            reply: true,
+          },
+        ]
+      : refs;
+    await start(text, source, useLast ? last.size : outputSize, split, body);
+  }
+  async function start(
+    text,
+    source = refs,
+    target = outputSize,
+    cut = split,
+    renderPrompt = text,
+  ) {
     if (!text.trim() || busy || reading) return;
     note("");
     showGallery(false);
@@ -691,6 +835,7 @@ function Studio() {
       thread: current,
       split: source.length === 2 ? cut : 0,
       prompt: text.trim(),
+      renderPrompt,
       size: target,
       mode:
         source === refs
@@ -715,6 +860,7 @@ function Studio() {
     setSplit(task.split);
     setJob(task);
     try {
+      await unload();
       const photos = task.split
         ? [await combine(source, target, cut)]
         : await Promise.all(
@@ -734,13 +880,13 @@ function Studio() {
             " 的后续修改。上轮描述仅供参考：「" +
             (source[replyIndex].prompt || "") +
             "」。保持未提及部分不变，优先执行本轮要求：" +
-            task.prompt;
+            renderPrompt;
       const res = await submit({
         ...task,
         prompt: task.split
           ? "参考图已经按照指定分界合成，图1是上方区域，图2是下方区域。保留两个区域的主体和构图，修复接缝、光影和比例，使画面自然连贯。" +
-            (context || task.prompt)
-          : context || task.prompt,
+            (context || renderPrompt)
+          : context || renderPrompt,
         size: renderSize(target),
         photos,
       });
@@ -803,6 +949,7 @@ function Studio() {
               split: job.split || 0,
               src,
               prompt: job.prompt,
+              renderPrompt: job.renderPrompt,
               size: job.size,
               parent: job.parent,
               original,
@@ -865,6 +1012,10 @@ function Studio() {
     };
   }, [job?.id]);
   async function stop() {
+    if (job?.chat) {
+      abortChat.current?.abort();
+      return;
+    }
     if (!job?.id || job.stopping) return;
     setJob((j) => j && { ...j, stopping: true });
     try {
@@ -991,7 +1142,10 @@ function Studio() {
                   const entries = threads.get(t.id);
                   if (
                     !entries ||
-                    ![t.title, ...entries.map((i) => i.prompt)].some((text) =>
+                    ![
+                      t.title,
+                      ...entries.flatMap((i) => [i.prompt, i.answer]),
+                    ].some((text) =>
                       text?.toLowerCase().includes(query.toLowerCase()),
                     )
                   )
@@ -1055,7 +1209,13 @@ function Studio() {
                 ? "作品库"
                 : titles[current] || turns[0]?.prompt || "新对话"}
             </strong>
-            <span className="model">Qwen-Image 2.1 Turbo</span>
+            <span className="model">
+              {job?.chat || mode === "聊天"
+                ? "Qwen3-VL 8B"
+                : mode === "绘图" || job
+                  ? "Qwen-Image 2.1 Turbo"
+                  : "Qwen · 本地"}
+            </span>
             {!gallery && turns.length > 0 && (
               <More label="当前对话操作">
                 <button
@@ -1347,7 +1507,7 @@ function Studio() {
                         ? "调整画面衔接"
                         : refs.length
                           ? "想怎样修改画面？"
-                          : "想创作什么画面？"}
+                          : "今天想聊什么，或画点什么？"}
                     </h2>
                   </div>
                 )}
@@ -1412,6 +1572,77 @@ function Studio() {
                           </ActionBarPrimitive.Root>
                         </MessagePrimitive.Root>
                       );
+                    if (row.chat)
+                      return (
+                        <MessagePrimitive.Root className="text-reply">
+                          <div className="byline">
+                            Qwen3-VL <small>8B</small>
+                            {!row.pending && (
+                              <ActionBarPrimitive.Root className="actions">
+                                <More label="回答操作">
+                                  <button
+                                    disabled={busy}
+                                    onClick={() =>
+                                      quoteText({ prompt: row.answer })
+                                    }
+                                  >
+                                    <Quote />
+                                    引用回答
+                                  </button>
+                                  <button
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(
+                                          row.answer,
+                                        );
+                                        notify("回答已复制");
+                                      } catch {
+                                        notify("请手动复制");
+                                      }
+                                    }}
+                                  >
+                                    <Copy />
+                                    复制回答
+                                  </button>
+                                  <button
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setMode("绘图");
+                                      setPrompt(row.answer);
+                                      focusComposer();
+                                    }}
+                                  >
+                                    <ImagePlus />
+                                    用回答绘图
+                                  </button>
+                                </More>
+                              </ActionBarPrimitive.Root>
+                            )}
+                          </div>
+                          <div className="prose">
+                            <Markdown
+                              remarkPlugins={[remarkGfm]}
+                              components={{
+                                img: ({ alt }) => <span>{alt}</span>,
+                                a: ({ href, children }) =>
+                                  /^https?:\/\//.test(href || "") ? (
+                                    <a
+                                      href={href}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      {children}
+                                    </a>
+                                  ) : (
+                                    <span>{children}</span>
+                                  ),
+                              }}
+                            >
+                              {row.answer || "…"}
+                            </Markdown>
+                          </div>
+                        </MessagePrimitive.Root>
+                      );
                     const src = row.pending
                       ? message.content[0]?.image
                       : row.src;
@@ -1469,6 +1700,7 @@ function Studio() {
                                           row.inputs || [],
                                           row.size,
                                           row.split || 0,
+                                          row.renderPrompt || row.prompt,
                                         )
                                       }
                                     >
@@ -1660,19 +1892,23 @@ function Studio() {
                   )}
                   <ComposerPrimitive.Input
                     disabled={busy}
-                    submitMode="ctrlEnter"
+                    submitMode="enter"
                     rows={2}
                     maxRows={5}
                     placeholder={
-                      refs.some((i) => i.reply)
-                        ? "继续描述想调整的地方…"
-                        : split
-                          ? "描述两部分如何衔接，例如统一光线和背景…"
-                          : refs.length > 1
-                            ? "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…"
-                            : ref
-                              ? "描述要修改的部分…"
-                              : "描述你的画面…"
+                      mode === "聊天"
+                        ? "输入问题，或上传图片提问…"
+                        : refs.some((i) => i.reply)
+                          ? "继续描述想调整的地方…"
+                          : split
+                            ? "描述两部分如何衔接，例如统一光线和背景…"
+                            : refs.length > 1
+                              ? "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…"
+                              : ref
+                                ? "描述要修改的部分…"
+                                : mode === "自动"
+                                  ? "问点什么，或描述想创作的画面…"
+                                  : "描述你的画面…"
                     }
                   />
                   <div className="row">
@@ -1696,27 +1932,42 @@ function Studio() {
                       {ref ? "追加图片" : "添加图片"}
                     </button>
 
-                    <label>
-                      <Scan />
+                    <label className="mode-switch">
                       <select
-                        aria-label="尺寸"
+                        aria-label="发送模式"
                         disabled={busy}
-                        value={ref ? size : outputSize}
-                        onChange={(e) => setSize(e.target.value)}
+                        value={mode}
+                        onChange={(e) => setMode(e.target.value)}
                       >
-                        {ref && (
-                          <option value="original">
-                            原图尺寸 · {ref.size.replace("x", " × ")}
-                          </option>
-                        )}
-                        {sizes.map((s) => (
-                          <option value={s} key={s}>
-                            {s.replace("x", " × ")}
-                          </option>
+                        {["自动", "聊天", "绘图"].map((m) => (
+                          <option key={m}>{m}</option>
                         ))}
                       </select>
                       <ChevronDown />
                     </label>
+                    {mode !== "聊天" && (
+                      <label>
+                        <Scan />
+                        <select
+                          aria-label="尺寸"
+                          disabled={busy}
+                          value={ref ? size : outputSize}
+                          onChange={(e) => setSize(e.target.value)}
+                        >
+                          {ref && (
+                            <option value="original">
+                              原图尺寸 · {ref.size.replace("x", " × ")}
+                            </option>
+                          )}
+                          {sizes.map((s) => (
+                            <option value={s} key={s}>
+                              {s.replace("x", " × ")}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown />
+                      </label>
+                    )}
                     {list.length > 0 && (
                       <button
                         type="button"
@@ -1737,8 +1988,10 @@ function Studio() {
                     )}
                     <ComposerPrimitive.Send
                       className="send"
-                      aria-label={ref ? "生成改图" : "生成"}
-                      title="⌘ / Ctrl + Enter 发送"
+                      aria-label={
+                        mode === "聊天" ? "发送" : ref ? "生成改图" : "生成"
+                      }
+                      title="Enter 发送，Shift + Enter 换行"
                       disabled={busy || reading || !prompt.trim()}
                     >
                       <ArrowUp />
@@ -1846,6 +2099,7 @@ function Studio() {
                 edit(image);
                 return;
               }
+              setMode("绘图");
               setRefs([image]);
               setSize("original");
               showGallery(false);

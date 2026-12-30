@@ -17,3 +17,5 @@
 !/web/studio.css
 !/web/studio.jsx
 !/web/viewer.jsx
+!/chat-server.mjs
+!/web/chat.js

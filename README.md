@@ -1,12 +1,14 @@
 # Qwen Image Studio
 
-在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、Radix UI 和 Lucide，推理由本机 stable-diffusion.cpp 的 sd-server 执行。
+在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、Radix UI 和 Lucide，图片由本机 stable-diffusion.cpp 生成，文字和看图问答由 llama.cpp 加载 Qwen3-VL-8B-Instruct 执行。
 
+- 默认自动判断聊天、生图或改图，也可在输入框切换到「聊天」或「绘图」。Enter 发送，Shift + Enter 换行。回答支持流式显示、中断、Markdown、引用和转为绘图提示词。
+- 当前对话最多带入最近 16 轮、约 3600 字符的历史片段。长内容会截断。看图问答一次最多输入 4 张，本地缩放至长边 672 像素以内。切换对话后使用各自的历史。
 - 按对话保存创作版本，支持搜索、重命名、删除和草稿恢复。
 - 支持上传、拖放和粘贴 PNG、JPEG、WebP。Google Photos 中请复制图片本身，分享页链接不能直接导入。
 - 多图参考会提交全部输入。两张图片可切换到上下组合，分别调整缩放和位置，预览后将拼合底图作为单张参考图提交。模型可能改变细节。
 - 显示任务阶段、采样进度和中间预览，支持中断、恢复输入和重新生成。
-- 在图片菜单或预览详情中点「追问这张图」，工作台会回到原对话，把选中的结果放在第一张参考图，并随新指令提交它上一轮的描述。追问用于继续生成图片，不提供文字问答。可从消息里的追问标记跳回原图。
+- 在图片菜单或预览详情中点「追问这张图」，工作台会回到原对话，把选中的结果放在第一张参考图，并随新指令提交它上一轮的描述。可提问或继续修改。可从消息里的追问标记跳回原图。
 - 「引用图片」把图片追加到当前草稿，「引用提示词」把原话追加到输入框，发送前可以修改。
 - 作品库支持按日期跳转、搜索、分类、比例筛选、收藏、排序、缩略图调节、方格视图和批量删除。点击输入框中的作品库图标，可跨筛选条件多选作品，按点击顺序用作参考图。
 - 大图预览支持缩放、全屏、下载和继续修改。打开作品详情可复制提示词，点击任意一张参考图即可与成品滑动对比。
@@ -22,6 +24,13 @@ mkdir -p bin models outputs
 ```
 
 将 [stable-diffusion.cpp 的 macOS arm64 发行包](https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip) 解压到 bin，确认 bin/sd-server 和 bin/libstable-diffusion.dylib 在同一目录。其他版本的参数和任务 API 可能有差异。
+
+下载 [llama.cpp b13815 macOS arm64](https://github.com/ggml-org/llama.cpp/releases/download/b13815/llama-b13815-bin-macos-arm64.tar.gz)，解压到 bin/llama，确认其中包含 llama-server 和同版本的动态库。
+
+```sh
+mkdir -p bin/llama
+tar -xzf ~/Downloads/llama-b13815-bin-macos-arm64.tar.gz -C bin/llama --strip-components=1
+```
 
 将以下四个文件放入 models 目录。下载前请查看各项目的授权条款。
 
@@ -40,7 +49,7 @@ mkdir -p bin models outputs
 
 ## 存储与隐私
 
-启动脚本只监听本机地址。作品、参考图和草稿保存在当前浏览器的 IndexedDB 中，清除网站数据会丢失记录。删除对话会一并移除对应作品库记录，其他作品已保存的参考图副本、下载文件和服务器输出仍可能保留。粘贴受支持的远程图片地址时，浏览器需要请求图片来源。
+启动脚本只监听本机地址。工作台使用 8368 端口，问答网关使用 8369，模型服务按需使用 8370。请使用 http://127.0.0.1:8368/ 打开工作台。问答模型在空闲 90 秒后或提交绘图任务前卸载，下一次加载会有等待时间。作品、参考图和草稿保存在当前浏览器的 IndexedDB 中，清除网站数据会丢失记录。删除对话会一并移除对应作品库记录，其他作品已保存的参考图副本、下载文件和服务器输出仍可能保留。粘贴受支持的远程图片地址时，浏览器需要请求图片来源。
 
 仓库不包含模型、运行时、构建产物或个人素材。请避免公开分享含本机素材的构建文件。
 

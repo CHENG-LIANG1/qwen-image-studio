@@ -2086,3 +2086,114 @@ header .more {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.text-reply {
+  width: min(900px, 100%);
+  margin: 14px auto 35px;
+}
+.text-reply .byline {
+  color: #d8d8d8;
+}
+.prose {
+  font-size: 15px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #f0f0ef;
+}
+.chat-status {
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-radius: 13px;
+}
+.chat-status .stop {
+  margin-left: auto;
+}
+.composer label.mode-switch {
+  background: #2a2c2f;
+  color: #edecea;
+  gap: 3px;
+}
+.mode-switch select {
+  cursor: pointer;
+}
+@media (max-width: 540px) {
+  .composer .row:has(.mode-switch) {
+    flex-wrap: wrap;
+  }
+  .composer .row:has(.mode-switch) label {
+    gap: 2px;
+    padding: 6px 4px;
+  }
+  .composer .row:has(.mode-switch) label:not(.mode-switch) select {
+    max-width: 23vw;
+  }
+  .composer .row:has(.mode-switch) button {
+    gap: 2px;
+    padding: 6px;
+  }
+  .composer .row:has(.mode-switch) label:not(.mode-switch) svg:first-child {
+    display: none;
+  }
+}
+.prose {
+  white-space: normal;
+}
+.prose :is(p, li) {
+  white-space: pre-wrap;
+}
+.prose :is(h1, h2, h3, h4) {
+  font-size: 1.08em;
+  font-weight: 600;
+  margin: 16px 0 6px;
+}
+.prose p + p {
+  margin-top: 12px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+  margin: 8px 0;
+}
+.prose blockquote {
+  margin: 10px 0;
+  padding-left: 14px;
+  border-left: 3px solid #696c72;
+  color: #c7c9cc;
+}
+.prose a {
+  display: inline;
+  white-space: normal;
+  color: #b2d4fa;
+  text-decoration: underline;
+  padding: 0;
+}
+.prose pre,
+.prose code {
+  background: #252629;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.prose pre {
+  padding: 14px;
+  overflow: auto;
+}
+.prose pre code {
+  padding: 0;
+}
+.prose table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.prose td,
+.prose th {
+  border: 1px solid #383a3f;
+  padding: 5px 10px;
+  text-align: left;
+}
+.prose th {
+  background: #252629;
+}

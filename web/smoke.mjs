@@ -16,6 +16,19 @@ try {
   await page.route("http://localhost:8368/", (route) =>
     route.fulfill({ body: html, contentType: "text/html" }),
   );
+  const conversations = [];
+  await page.route("http://127.0.0.1:8369/**", (r) => {
+    if (r.request().url().endsWith("/release"))
+      return r.fulfill({ status: 204 });
+    const messages = r.request().postDataJSON().messages;
+    conversations.push(messages);
+    const event = (content) =>
+      "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n";
+    return r.fulfill({
+      contentType: "text/event-stream",
+      body: event("CHAT\n") + event("**青松**") + "data: [DONE]\n\n",
+    });
+  });
   await page.route("**/sdcpp/v1/img_gen", (route) => {
     sent = route.request().postDataJSON();
     return route.fulfill({ json: { id: "demo" + ++job } });
@@ -29,6 +42,20 @@ try {
     }),
   );
   await page.goto("http://localhost:8368/");
+  await click("新建对话");
+  await page.getByRole("textbox").fill("记住名字青松");
+  await page.getByRole("textbox").press("Enter");
+  await page.locator(".text-reply strong").waitFor();
+  await page.reload();
+  await page.locator(".text-reply strong").waitFor();
+  await page.getByRole("textbox").fill("再说一遍");
+  await page.getByRole("textbox").press("Enter");
+  await page.locator(".text-reply strong").nth(1).waitFor();
+  assert.equal(conversations[1][1].content, "记住名字青松");
+  assert.equal(conversations[1][2].content, "**青松**");
+  await click("回答操作");
+  await page.getByRole("menuitem", { name: "引用回答" }).click();
+  assert.match(await page.getByRole("textbox").inputValue(), /青松/);
   await click("新建对话");
   const files = await page.evaluate(() =>
     ["#333399", "#ff8833"].map((color) => {
@@ -96,7 +123,7 @@ try {
   await click("返回创作");
   await page.reload();
   await page.locator(".answer img").first().waitFor();
-  await page.getByRole("textbox").fill("第二张");
+  await page.getByRole("textbox").fill("把背景换成橙色");
   await page.locator("input[type=file]").setInputFiles({
     name: "color.png",
     mimeType: "image/png",
@@ -117,8 +144,9 @@ try {
   await page.locator(".reply-banner").waitFor();
   await click("生成改图");
   await page.locator(".reply-chip").waitFor();
+  await page.locator(".answer img").nth(2).waitFor();
   assert.ok(sent.ref_images[0].endsWith(files[1]));
-  assert.match(sent.prompt, /第二张.*切换成蓝色/);
+  assert.match(sent.prompt, /把背景换成橙色.*切换成蓝色/);
   await page.locator(".reply-chip").click();
   await page.locator(".question").first().hover();
   await click("引用这条消息");
