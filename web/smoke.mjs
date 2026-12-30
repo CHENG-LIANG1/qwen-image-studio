@@ -80,6 +80,13 @@ try {
   assert.equal(await slider("对比分界").inputValue(), "51");
   await click("关闭");
   await page.locator("aside>button").last().click();
+  await click("方格视图");
+  await page.locator(".grid.squares").first().waitFor();
+  await slider("缩略图大小").press("ArrowRight");
+  await page.getByLabel("按比例筛选").selectOption("竖图");
+  await page.getByLabel("搜索作品").fill("no-matching-work");
+  await click("清除筛选");
+  await click("方格视图");
   await click("作品操作");
   await page.getByRole("menuitem", { name: "收藏作品" }).click();
   await click("收藏");
@@ -90,16 +97,36 @@ try {
   await page.reload();
   await page.locator(".answer img").first().waitFor();
   await page.getByRole("textbox").fill("第二张");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "color.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(files[1], "base64"),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "color.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(files[1], "base64"),
+  });
   await page.locator(".thumb img").waitFor();
   await click("生成改图");
   await page.locator(".answer img").nth(1).waitFor();
+  await click("新建对话");
+  await page.getByRole("textbox").fill("保留这份草稿");
+  await page.locator("aside>button").last().click();
+  await page.locator(".grid article").first().locator("img").click();
+  await click("追问这张图");
+  await page.locator(".reply-banner").waitFor();
+  await page.getByRole("textbox").fill("切换成蓝色");
+  await page.waitForTimeout(250);
+  await page.reload();
+  await page.locator(".reply-banner").waitFor();
+  await click("生成改图");
+  await page.locator(".reply-chip").waitFor();
+  assert.ok(sent.ref_images[0].endsWith(files[1]));
+  assert.match(sent.prompt, /第二张.*切换成蓝色/);
+  await page.locator(".reply-chip").click();
+  await page.locator(".question").first().hover();
+  await click("引用这条消息");
+  assert.match(await page.getByRole("textbox").inputValue(), /几何拼贴/);
+  await page.getByRole("textbox").fill("");
+  await page.getByRole("button", { name: "图片操作" }).first().click();
+  await page.getByRole("menuitem", { name: "追问这张图" }).click();
+  await click("取消追问");
   await click("从作品库选图");
   await click("收藏");
   await page.locator(".grid.compact img").first().click();
@@ -129,7 +156,7 @@ try {
   assert.equal(await page.locator(".answer img").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS draft, composite, comparison, favorites, ordered selection, deletion and reload",
+    "PASS draft, composite, comparison, filters, follow-up, prompt quoting, favorites, ordered selection, deletion and reload",
   );
 } finally {
   await browser.close();

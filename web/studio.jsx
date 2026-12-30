@@ -1,6 +1,10 @@
 import { Decision, More } from "./menu";
 import {
   Layers,
+  Reply,
+  Quote,
+  SquareDashed,
+  CalendarDays,
   Heart,
   LayoutGrid,
   Grid3X3,
@@ -50,6 +54,12 @@ import {
 import { Progress } from "./progress";
 import { submit, request, time, stages } from "./jobs";
 import { library, initial, asData } from "./library";
+
+const dateLabel = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
 
 const sizes = [
   "768x768",
@@ -147,6 +157,13 @@ function Studio() {
   const [compact, setCompact] = useState(
     () => localStorage.getItem("compact") === "1",
   );
+  const [square, setSquare] = useState(
+    () => localStorage.getItem("square") === "1",
+  );
+  const [tile, setTile] = useState(
+    () => Number(localStorage.getItem("tile")) || 260,
+  );
+  const [shape, changeShape] = useState("全部比例");
   const [oldest, setOldest] = useState(false);
   const [hearts, setHearts] = useState(() =>
     JSON.parse(localStorage.getItem("galleryHearts") || "[]"),
@@ -191,6 +208,12 @@ function Studio() {
   const displayed = list.filter((image) => {
     const kind =
       image.parent || image.original || image.inputs?.length ? "改图" : "生图";
+    const [w, h] = image.size.split("x").map(Number);
+    if (
+      shape !== "全部比例" &&
+      shape !== (w === h ? "方形" : w > h ? "横图" : "竖图")
+    )
+      return false;
     const text = [image.prompt, titles[image.thread || image.id], image.size]
       .join(" ")
       .toLowerCase();
@@ -202,6 +225,12 @@ function Studio() {
     );
   });
   if (oldest) displayed.reverse();
+  const days = new Map();
+  displayed.forEach((image, index) => {
+    const label = image.created ? dateLabel.format(image.created) : "历史作品";
+    if (!days.has(label)) days.set(label, []);
+    days.get(label).push({ image, index });
+  });
   const threads = new Map();
   for (const image of list) {
     const key = image.thread || image.id;
@@ -210,7 +239,7 @@ function Studio() {
   }
   const turns = [...(threads.get(current) || [])].reverse();
   function preview(images, index = 0) {
-    setViewer({ images, index });
+    setViewer({ images, index, gallery });
   }
   const [feedback, notify] = useState("");
   const changes = useRef(null);
@@ -461,7 +490,8 @@ function Studio() {
     }
     const draft = {
       prompt,
-      refs: refs.map(({ id, src, size, prompt, crop }) => ({
+      refs: refs.map(({ id, src, size, prompt, crop, reply }) => ({
+        reply,
         id,
         src,
         size,
@@ -509,6 +539,68 @@ function Studio() {
         .getElementById("turn-" + i.id)
         ?.scrollIntoView({ block: "center" }),
     );
+  }
+  function focusComposer() {
+    requestAnimationFrame(() => {
+      const field = document.querySelector(".composer textarea");
+      field?.focus();
+      field?.setSelectionRange(field.value.length, field.value.length);
+    });
+  }
+  function quoteText(image) {
+    if (!image.prompt || busy) return;
+    showGallery(false);
+    setPrompt(
+      [prompt.trimEnd(), "引用提示词「" + image.prompt + "」\n"]
+        .filter(Boolean)
+        .join("\n"),
+    );
+    focusComposer();
+  }
+  function follow(image) {
+    if (busy || reading) return;
+    const key = image.thread || image.id;
+    const same = key === current;
+    const saved = same ? { prompt, refs } : drafts.current.get(key);
+    if (!same) switchThread(key);
+    const rest = (saved?.refs || []).filter(
+      (i) => !i.reply && i.id !== image.id,
+    );
+    setRefs([
+      {
+        id: image.id,
+        src: image.src,
+        size: image.size,
+        prompt: image.prompt,
+        reply: true,
+      },
+      ...rest,
+    ]);
+    setSize("original");
+    setSplit(0);
+    setCompare(false);
+    showGallery(false);
+    focusComposer();
+  }
+  function followActions(image) {
+    return [
+      <button
+        key="follow"
+        disabled={busy || reading}
+        onClick={() => follow(image)}
+      >
+        <Reply />
+        追问这张图
+      </button>,
+      <button
+        key="quote"
+        disabled={busy || reading}
+        onClick={() => quoteText(image)}
+      >
+        <Quote />
+        引用提示词
+      </button>,
+    ];
   }
   function edit(i) {
     open(i);
@@ -608,7 +700,8 @@ function Studio() {
             : target,
       parent: source[0]?.id,
       original: source[0]?.id ? null : source[0],
-      inputs: source.map(({ id, src, size, prompt, crop }) => ({
+      inputs: source.map(({ id, src, size, prompt, crop, reply }) => ({
+        reply,
         crop,
         id,
         src,
@@ -632,12 +725,22 @@ function Studio() {
               return asData(await response.blob());
             }),
           );
+      const replyIndex = source.findIndex((i) => i.reply);
+      const context =
+        replyIndex < 0
+          ? ""
+          : "这是对图 " +
+            (replyIndex + 1) +
+            " 的后续修改。上轮描述仅供参考：「" +
+            (source[replyIndex].prompt || "") +
+            "」。保持未提及部分不变，优先执行本轮要求：" +
+            task.prompt;
       const res = await submit({
         ...task,
         prompt: task.split
           ? "参考图已经按照指定分界合成，图1是上方区域，图2是下方区域。保留两个区域的主体和构图，修复接缝、光影和比例，使画面自然连贯。" +
-            text
-          : task.prompt,
+            (context || task.prompt)
+          : context || task.prompt,
         size: renderSize(target),
         photos,
       });
@@ -996,8 +1099,43 @@ function Studio() {
                     onChange={(e) => setLibrarySearch(e.target.value)}
                   />
                 </label>
+                <select
+                  aria-label="按比例筛选"
+                  className="shape"
+                  value={shape}
+                  onChange={(e) => changeShape(e.target.value)}
+                >
+                  {["全部比例", "横图", "竖图", "方形"].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
                 <small>{displayed.length} 张</small>
                 <div className="views">
+                  <input
+                    type="range"
+                    aria-label="缩略图大小"
+                    min="140"
+                    max="400"
+                    step="10"
+                    value={compact ? 170 : tile}
+                    onChange={(e) => {
+                      setCompact(false);
+                      localStorage.setItem("compact", "0");
+                      setTile(Number(e.target.value));
+                      localStorage.setItem("tile", e.target.value);
+                    }}
+                  />
+                  <button
+                    aria-label="方格视图"
+                    title="方格视图"
+                    aria-pressed={square}
+                    onClick={() => {
+                      setSquare(!square);
+                      localStorage.setItem("square", square ? "0" : "1");
+                    }}
+                  >
+                    <SquareDashed />
+                  </button>
                   <button
                     aria-label="切换时间排序"
                     title={oldest ? "最早优先" : "最新优先"}
@@ -1081,74 +1219,114 @@ function Studio() {
                     onClick={() => {
                       setLibrarySearch("");
                       setCategory("全部");
+                      changeShape("全部比例");
                     }}
                   >
                     清除筛选
                   </button>
                 </div>
               )}
-              <div className={compact ? "grid compact" : "grid"}>
-                {displayed.map((i, index) => (
-                  <article key={i.id}>
+              {days.size > 1 && (
+                <div className="dates">
+                  <CalendarDays />
+                  {[...days.keys()].map((date, n) => (
                     <button
-                      data-order={
-                        selection ? selection.indexOf(i.id) + 1 : undefined
-                      }
-                      aria-pressed={selection?.includes(i.id)}
+                      key={date}
                       onClick={() =>
-                        selection
-                          ? choose(
-                              selection.includes(i.id)
-                                ? selection.filter((id) => id !== i.id)
-                                : [...selection, i.id],
-                            )
-                          : preview(displayed, index)
+                        document
+                          .getElementById("group-" + n)
+                          ?.scrollIntoView({ block: "start" })
                       }
                     >
-                      <img loading="lazy" src={i.src} alt={i.prompt} />
-                      {hearts.includes(i.id) && (
-                        <Heart
-                          className="marked"
-                          fill="currentColor"
-                          size={14}
-                        />
-                      )}
-                      <span>{i.prompt}</span>
-                      <small>
-                        {i.size} {i.parent || i.original ? " · 改图" : ""}
-                      </small>
+                      {date}
                     </button>
-                    {!selection && (
-                      <More label="作品操作">
-                        {heartButton(i.id)}
-                        <button onClick={() => preview(displayed, index)}>
-                          <Expand />
-                          放大预览
-                        </button>
-                        <button disabled={busy} onClick={() => open(i)}>
-                          <MessageSquare />
-                          查看对话
-                        </button>
+                  ))}
+                </div>
+              )}
+              {[...days].map(([date, entries], n) => (
+                <section className="day" key={date} id={"group-" + n}>
+                  <h3>
+                    {date}
+                    <small>{entries.length} 张</small>
+                  </h3>
+                  <div
+                    className={
+                      "grid" +
+                      (compact ? " compact" : "") +
+                      (square ? " squares" : "")
+                    }
+                    style={{ "--tile": (compact ? 170 : tile) + "px" }}
+                  >
+                    {entries.map(({ image: i, index }) => (
+                      <article
+                        key={i.id}
+                        style={{ "--aspect": i.size.replace("x", " / ") }}
+                      >
                         <button
-                          disabled={busy}
-                          onClick={() => addReferences([i])}
+                          data-order={
+                            selection ? selection.indexOf(i.id) + 1 : undefined
+                          }
+                          aria-pressed={selection?.includes(i.id)}
+                          onClick={() =>
+                            selection
+                              ? choose(
+                                  selection.includes(i.id)
+                                    ? selection.filter((id) => id !== i.id)
+                                    : [...selection, i.id],
+                                )
+                              : preview(displayed, index)
+                          }
                         >
-                          <ImagePlus />
-                          添加为参考图
+                          <img loading="lazy" src={i.src} alt={i.prompt} />
+                          {hearts.includes(i.id) && (
+                            <Heart
+                              className="marked"
+                              fill="currentColor"
+                              size={14}
+                            />
+                          )}
+                          <span>{i.prompt}</span>
+                          <small>
+                            {i.size} {i.parent || i.original ? " · 改图" : ""}
+                          </small>
                         </button>
-                        <a download={"Qwen-" + i.id + ".png"} href={i.src}>
-                          <Download />
-                          下载
-                        </a>
-                        <button disabled={busy} onClick={() => removeWork(i)}>
-                          <Trash2 />
-                          删除作品
-                        </button>
-                      </More>
-                    )}
-                  </article>
-                ))}
-              </div>
+                        {!selection && (
+                          <More label="作品操作">
+                            {heartButton(i.id)}
+                            {followActions(i)}
+                            <button onClick={() => preview(displayed, index)}>
+                              <Expand />
+                              放大预览
+                            </button>
+                            <button disabled={busy} onClick={() => open(i)}>
+                              <MessageSquare />
+                              查看对话
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => addReferences([i])}
+                            >
+                              <ImagePlus />
+                              添加为参考图
+                            </button>
+                            <a download={"Qwen-" + i.id + ".png"} href={i.src}>
+                              <Download />
+                              下载
+                            </a>
+                            <button
+                              disabled={busy}
+                              onClick={() => removeWork(i)}
+                            >
+                              <Trash2 />
+                              删除作品
+                            </button>
+                          </More>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ))}
             </section>
           ) : (
             <ThreadPrimitive.Root
@@ -1199,8 +1377,35 @@ function Studio() {
                               )}
                             </MessagePrimitive.Attachments>
                           </div>
+                          {row.inputs
+                            ?.filter((i) => i.reply)
+                            .map((image) => (
+                              <button
+                                className="reply-chip"
+                                key={image.id}
+                                onClick={() => {
+                                  const el = document.getElementById(
+                                    "turn-" + image.id,
+                                  );
+                                  if (el)
+                                    el.scrollIntoView({ block: "center" });
+                                  else preview([image]);
+                                }}
+                              >
+                                <Reply />
+                                <span>追问 · {image.prompt}</span>
+                              </button>
+                            ))}
                           <MessagePrimitive.Parts />
                           <ActionBarPrimitive.Root className="copybar">
+                            <button
+                              aria-label="引用这条消息"
+                              title="引用这条消息"
+                              disabled={busy}
+                              onClick={() => quoteText(row)}
+                            >
+                              <Quote />
+                            </button>
                             <ActionBarPrimitive.Copy title="复制提示词">
                               <Copy />
                             </ActionBarPrimitive.Copy>
@@ -1247,6 +1452,14 @@ function Studio() {
                               <ActionBarPrimitive.Root className="actions">
                                 <More label="图片操作">
                                   {heartButton(row.id)}
+                                  {followActions(row)}
+                                  <button
+                                    disabled={busy || reading}
+                                    onClick={() => addReferences([row])}
+                                  >
+                                    <ImagePlus />
+                                    引用图片
+                                  </button>
                                   {!row.legacy && (
                                     <button
                                       disabled={busy || reading}
@@ -1386,6 +1599,19 @@ function Studio() {
                   </small>
                 )}
                 <ComposerPrimitive.Root className="composer">
+                  {!busy && refs.some((i) => i.reply) && (
+                    <div className="reply-banner">
+                      <Reply />
+                      <span>追问 · {refs.find((i) => i.reply).prompt}</span>
+                      <button
+                        type="button"
+                        aria-label="取消追问"
+                        onClick={() => setRefs(refs.filter((i) => !i.reply))}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  )}
                   {refs.length > 0 && (
                     <div className="refs">
                       {refs.map((image, i) => (
@@ -1438,13 +1664,15 @@ function Studio() {
                     rows={2}
                     maxRows={5}
                     placeholder={
-                      split
-                        ? "描述两部分如何衔接，例如统一光线和背景…"
-                        : refs.length > 1
-                          ? "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…"
-                          : ref
-                            ? "描述要修改的部分…"
-                            : "描述你的画面…"
+                      refs.some((i) => i.reply)
+                        ? "继续描述想调整的地方…"
+                        : split
+                          ? "描述两部分如何衔接，例如统一光线和背景…"
+                          : refs.length > 1
+                            ? "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…"
+                            : ref
+                              ? "描述要修改的部分…"
+                              : "描述你的画面…"
                     }
                   />
                   <div className="row">
@@ -1499,6 +1727,7 @@ function Studio() {
                         onClick={() => {
                           setLibrarySearch("");
                           setCategory("全部");
+                          changeShape("全部比例");
                           choose([]);
                           showGallery(true);
                         }}
@@ -1573,7 +1802,44 @@ function Studio() {
         {viewer && (
           <Viewer
             viewer={viewer}
-            busy={busy}
+            busy={busy || reading}
+            actions={(image) =>
+              lookup.has(image.id) && !image.pending ? (
+                <div className="inspect-actions">
+                  <button
+                    disabled={busy || reading}
+                    onClick={() => {
+                      setViewer(null);
+                      follow(lookup.get(image.id));
+                    }}
+                  >
+                    <Reply />
+                    追问这张图
+                  </button>
+                  <button
+                    disabled={busy || reading}
+                    onClick={() => {
+                      setViewer(null);
+                      addReferences([image]);
+                    }}
+                  >
+                    <ImagePlus />
+                    引用图片
+                  </button>
+                  <button
+                    disabled={busy || reading}
+                    onClick={() => {
+                      setViewer(null);
+                      quoteText(image);
+                    }}
+                  >
+                    <Quote />
+                    引用提示词
+                  </button>
+                  {heartButton(image.id)}
+                </div>
+              ) : null
+            }
             close={() => setViewer(null)}
             edit={(image) => {
               if (gallery) {

@@ -31,7 +31,7 @@ function downloadName(image, index) {
     extension
   );
 }
-function Details({ image, inputs, inspect, close }) {
+function Details({ image, inputs, inspect, close, actions }) {
   const [status, setStatus] = useState("");
   return (
     <section
@@ -66,6 +66,7 @@ function Details({ image, inputs, inspect, close }) {
           </button>
         </>
       )}
+      {actions}
       <dl>
         {image.size && (
           <>
@@ -113,7 +114,7 @@ function Details({ image, inputs, inspect, close }) {
     </section>
   );
 }
-export function Viewer({ viewer, close, edit, busy }) {
+export function Viewer({ viewer, close, edit, busy, actions }) {
   const images = viewer.images;
   const [index, setIndex] = useState(viewer.index);
   const [scale, setScale] = useState(1);
@@ -122,7 +123,9 @@ export function Viewer({ viewer, close, edit, busy }) {
   const current = images[index];
   const [compare, toggle] = useState(false);
   const [divider, move] = useState(50);
-  const [details, showDetails] = useState(false);
+  const [details, showDetails] = useState(
+    () => viewer.gallery && window.innerWidth > 900,
+  );
   const [source, pick] = useState(0);
   const inputs = current.inputs?.length
     ? current.inputs
@@ -293,6 +296,7 @@ export function Viewer({ viewer, close, edit, busy }) {
               <Details
                 key={index}
                 image={current}
+                actions={actions(current)}
                 inputs={inputs}
                 inspect={inspect}
                 close={() => showDetails(false)}
