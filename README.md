@@ -7,7 +7,7 @@ Open **设置 → 界面语言 → English** to switch the interface. Settings a
 - 默认自动判断聊天、生图或改图，也可在输入框切换到「聊天」或「绘图」。Enter 发送，Shift + Enter 换行。回答支持流式显示、中断、Markdown、引用和转为绘图提示词。
 - 在左下角「设置」切换简体中文和 English，调整新对话默认模式、发送快捷键、对话字号和回答风格。可编辑旧问题后另发一轮，或重新回答。
 - 问答模型使用 8192 token 窗口，预留 1400 token 用于回复。服务端使用模型分词器估算文本用量，为参考图和模板预留空间。接近上限时自动将早期对话合并为滚动摘要，完整原文保存在当前浏览器。可在设置中查看或清除摘要。摘要可能漏掉细节，重发关键要求可提高准确性。单条输入过长时仍需要缩短。
-- 助手消息内显示当前阶段与用时。绘图时可展开查看处理记录，点输入框右侧的方块中断。开启系统「减少动态效果」后，叠层动画会切换为静态图标。
+- 助手消息内显示当前阶段与用时。绘图时可展开查看处理记录，点输入框右侧的方块中断。开启系统「减少动态效果」后，Assistant UI 的三点提示会停止跳动。
 - 看图问答一次最多输入 4 张，本地缩放至长边 672 像素以内。切换对话后使用各自的历史。
 - 按对话保存创作版本，支持搜索、重命名、删除和草稿恢复。
 - 支持上传、拖放和粘贴 PNG、JPEG、WebP。Google Photos 中请复制图片本身，分享页链接不能直接导入。
@@ -58,7 +58,7 @@ tar -xzf ~/Downloads/llama-b13815-bin-macos-arm64.tar.gz -C bin/llama --strip-co
 
 模型选择保存在本机 `models/studio-models.json`，各窗口共用。聊天模型加载成功后切换，生图模型在下次生成时加载。进程常驻内存（RSS）包含推理程序，可能无法反映全部 GPU 占用。服务未提供进度总量时显示动态进度条。
 
-Open **Settings → Models** to download, pause, resume and select chat or image models. Check the source link for license terms. Downloads use pinned Hugging Face revisions and SHA-256 checks. Totals include shared files. Selection applies across local windows. Chat models load on activation and unload after 90 seconds of inactivity. Image models load on the next generation. Process RSS may exclude GPU allocations. Progress bars in Settings are indeterminate when the runtime reports no total. In chat, the assistant shows the current stage inline. The square button stops the task. The animated layers respect reduced motion.
+Open **Settings → Models** to download, pause, resume and select chat or image models. Check the source link for license terms. Downloads use pinned Hugging Face revisions and SHA-256 checks. Totals include shared files. Selection applies across local windows. Chat models load on activation and unload after 90 seconds of inactivity. Image models load on the next generation. Process RSS may exclude GPU allocations. Progress bars in Settings are indeterminate when the runtime reports no total. In chat, the assistant shows the current stage inline. The square button stops the task. Assistant UI’s typing indicator respects reduced motion.
 
 ## 存储与隐私
 

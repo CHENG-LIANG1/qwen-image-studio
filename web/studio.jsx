@@ -1,3 +1,4 @@
+import { TypingIndicator } from "./ui/typing-indicator";
 import { TooltipProvider } from "./ui/tooltip";
 import { Toaster } from "./ui/sonner";
 import { toast } from "sonner";
@@ -121,26 +122,6 @@ function StopButton({ job }) {
     </ComposerPrimitive.Cancel>
   );
 }
-function StudioLoader() {
-  return (
-    <span className="studio-loader" aria-hidden="true">
-      <span className="loader-stack">
-        {[0, 1, 2].map((layer) => (
-          <span className="loader-slab" key={layer}>
-            <span className="slab-top" />
-            {[0, 90, 180, 270].map((angle) => (
-              <span
-                key={angle}
-                className="slab-edge"
-                style={{ "--side": angle + "deg" }}
-              />
-            ))}
-          </span>
-        ))}
-      </span>
-    </span>
-  );
-}
 function Thinking({ job, inGallery = false }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -176,10 +157,16 @@ function Thinking({ job, inGallery = false }) {
   const count = progress ? Math.min(p.total, p.completed || 0) : 0;
   const status = (
     <>
-      {!stopping && <StudioLoader />}
-      <span className="stage-text" role="status">
-        {label}
-      </span>
+      {!stopping && <TypingIndicator label={label} />}
+      {(!job.chat || label !== t("正在思考")) && (
+        <span
+          className="stage-text"
+          aria-hidden={!stopping}
+          role={stopping ? "status" : undefined}
+        >
+          {label}
+        </span>
+      )}
       {progress && (
         <small>
           {p.unit === "steps" ? count + " / " + p.total + " · " : ""}

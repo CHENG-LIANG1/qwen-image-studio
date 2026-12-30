@@ -40,14 +40,29 @@ try {
   const chatWait = new Promise((resolve) => (releaseChat = resolve));
   const imageWait = new Promise((resolve) => (releaseImage = resolve));
   async function checkWaiting() {
-    await page.locator(".feed .thinking .stage-text").waitFor();
-    const loader = page.locator(".feed .studio-loader");
-    assert.equal(await loader.locator(".loader-slab").count(), 3);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(
-      await loader.evaluate((el) => el.getAnimations({ subtree: true }).length),
-      0,
+    const loader = page.locator(
+      '.feed .thinking [data-slot="typing-indicator"]',
     );
+    await loader.waitFor();
+    assert.equal(await loader.locator("span").count(), 3);
+    const checkDots = async (count) =>
+      page.waitForFunction(
+        (expected) => {
+          const el = document.querySelector(
+            '.feed [data-slot="typing-indicator"]',
+          );
+          return (
+            el &&
+            getComputedStyle(el).fontSize === "12px" &&
+            el.getAnimations({ subtree: true }).length === expected
+          );
+        },
+        count,
+        { timeout: 3000 },
+      );
+    await checkDots(3);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await checkDots(0);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.equal(
       await page
