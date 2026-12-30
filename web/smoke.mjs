@@ -39,7 +39,42 @@ try {
   await page.route("http://127.0.0.1:8369/**", (r) => {
     if (r.request().url().endsWith("/models"))
       return r.fulfill({
-        json: { active: {}, models: [], rss: { chat: 0, image: 0 }, free: 0 },
+        json: {
+          active: { chat: "test-chat" },
+          loading: true,
+          models: [
+            {
+              id: "test-chat",
+              type: "chat",
+              name: "Test chat",
+              installed: true,
+              size: 1024,
+              primary: 1024,
+              saved: 1024,
+            },
+            {
+              id: "test-image",
+              type: "image",
+              name: "Test image",
+              phase: "downloading",
+              size: 4096,
+              primary: 4096,
+              saved: 1024,
+            },
+            {
+              id: "test-error",
+              type: "image",
+              name: "Test error",
+              phase: "failed",
+              error: "checksum",
+              size: 1024,
+              primary: 1024,
+              saved: 0,
+            },
+          ],
+          rss: { chat: 0, image: 0 },
+          free: 0,
+        },
       });
     if (r.request().url().endsWith("/release"))
       return r.fulfill({ status: 204 });
@@ -91,7 +126,19 @@ try {
   await checkControls();
   await click("查看摘要");
   await click("模型管理");
+  assert.equal(
+    await page
+      .locator(".settings-nav span")
+      .first()
+      .evaluate((e) => getComputedStyle(e).opacity),
+    "1",
+  );
+  const modelProgress = page.locator(".weight").getByRole("progressbar");
+  assert.equal(await modelProgress.getAttribute("data-state"), "indeterminate");
+  assert.equal(await modelProgress.getAttribute("aria-valuenow"), null);
   await click("生图模型");
+  assert.equal(await modelProgress.getAttribute("aria-valuenow"), "25");
+  assert.match(await page.getByRole("alert").innerText(), /校验失败/);
   await click("对话记忆");
   await checkControls();
   assert.match(await page.locator(".prefs-memory").innerText(), /青松/);
@@ -99,7 +146,28 @@ try {
   await pick("界面语言", "English");
   await click("Close");
   await page.reload();
-  await page.locator(".text-reply .more").last().click();
+  const more = page.locator(".text-reply .more").last();
+  await more.hover();
+  await page.getByRole("tooltip").waitFor();
+  await more.click();
+  const entries = page.getByRole("menuitem");
+  await entries.nth(1).hover();
+  await page.waitForTimeout(180);
+  assert.equal(
+    await page.locator('[role="menuitem"][data-highlighted]').count(),
+    1,
+  );
+  assert.equal(
+    await entries.nth(1).evaluate((e) => getComputedStyle(e).boxShadow),
+    "none",
+  );
+  await page.keyboard.press("ArrowDown");
+  assert.equal(
+    await entries.nth(2).evaluate((e) => e === document.activeElement),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await more.click();
   await page.getByRole("menuitem", { name: "Try again" }).click();
   await page.locator(".text-reply .more").nth(2).waitFor();
   assert.equal(requests[2].prior, "青松");
@@ -162,6 +230,7 @@ try {
   await page.locator(".answer img").first().click();
   assert.ok(sent.ref_images[0] === preview);
   await checkControls();
+  await page.getByRole("dialog", { name: "放大预览" }).waitFor();
   await click("作品详情");
   await page.locator(".source-list button").nth(1).click();
   assert.ok(
@@ -247,7 +316,14 @@ try {
   await click("选择");
   await click("全选");
   await page.getByRole("button", { name: /删除所选/ }).click();
+  await page.getByRole("alertdialog").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /删除所选/ }).click();
   await click("删除");
+  await page
+    .locator('[data-sonner-toast][data-type="success"]')
+    .first()
+    .waitFor();
   await page.getByText(/作品库为空/).waitFor();
   await page.reload();
   await page.locator(".thumb img").first().waitFor();

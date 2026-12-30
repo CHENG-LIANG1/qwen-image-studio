@@ -39,3 +39,17 @@ export function Range({ value, onChange, min, max, step, ...props }) {
     />
   );
 }
+
+import { Alert, AlertDescription } from "./ui/alert";
+import { CircleAlert, Info } from "lucide-react";
+export function Notice({ children, error = false }) {
+  return (
+    <Alert
+      variant={error ? "destructive" : "default"}
+      role={error ? "alert" : "status"}
+    >
+      {error ? <CircleAlert /> : <Info />}
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  );
+}

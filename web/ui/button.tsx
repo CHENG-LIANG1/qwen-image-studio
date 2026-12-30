@@ -1,3 +1,4 @@
+import { Tooltip, TooltipTrigger, TooltipContent } from "./tooltip";
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./utils";
@@ -43,6 +44,7 @@ function Button({
   variant = "ghost",
   size = "studio",
   asChild = false,
+  title,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -50,14 +52,26 @@ function Button({
   }) {
   const Comp = asChild ? Slot.Root : "button";
 
-  return (
+  const control = (
     <Comp
+      aria-label={
+        props["aria-label"] ?? (title && !asChild ? title : undefined)
+      }
       data-slot="button"
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />
+  );
+  if (!title) return control;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{control}</TooltipTrigger>
+      <TooltipContent sideOffset={6} collisionPadding={10}>
+        {title}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

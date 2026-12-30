@@ -1,6 +1,7 @@
+import { Notice } from "./controls";
 import { useEffect, useState } from "react";
 import { Button } from "./controls";
-import { Progress } from "./progress";
+import { Progress } from "./ui/progress";
 import { language } from "./locale";
 import {
   Download,
@@ -71,15 +72,17 @@ export function Models({ state, job }) {
   const [type, choose] = useState("chat");
   if (info === null)
     return (
-      <p role="status">
+      <Notice>
         {en
           ? "Model service unavailable. Retrying… Check the local launcher."
           : "模型管理服务未连接，正在重试。请检查本机启动脚本是否正在运行。"}
-      </p>
+      </Notice>
     );
   if (!info)
     return (
-      <p>{en ? "Connecting to the model manager…" : "正在连接模型管理服务…"}</p>
+      <Notice>
+        {en ? "Connecting to the model manager…" : "正在连接模型管理服务…"}
+      </Notice>
     );
   const { rss, free, models, active, loaded, switching } = info;
   const failures = {
@@ -133,12 +136,12 @@ export function Models({ state, job }) {
         ))}
       </div>
       {error && (
-        <p role="alert">
+        <Notice error>
           {failures[error] ||
             (en
               ? "Switch failed. Check the runtime and model files."
               : "操作失败，请检查本机推理服务与模型文件。")}
-        </p>
+        </Notice>
       )}
       {models
         .filter((m) => m.type === type)
@@ -205,9 +208,9 @@ export function Models({ state, job }) {
                 <div className="weight-name">
                   <strong>{m.name}</strong>
                   <small>{m.variant}</small>
-                  <Button asChild>
+                  <Button asChild title={en ? "Model source" : "模型来源"}>
                     <a
-                      title={en ? "Model source" : "模型来源"}
+                      aria-label={en ? "Model source" : "模型来源"}
                       target="_blank"
                       rel="noreferrer"
                       href={m.source}
@@ -272,12 +275,12 @@ export function Models({ state, job }) {
               {(transfer || loading) && (
                 <Progress
                   aria-label={title}
-                  className={percent === null ? "pending" : ""}
+
                   value={percent}
                 />
               )}
               {m.phase === "failed" && (
-                <p role="alert">{failures[m.error] || failures.network}</p>
+                <Notice error>{failures[m.error] || failures.network}</Notice>
               )}
             </div>
           );

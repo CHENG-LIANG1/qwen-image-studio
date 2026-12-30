@@ -1,3 +1,5 @@
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { toast } from "sonner";
 import { Button, Range } from "./controls";
 import { t, language } from "./locale";
 import Lightbox, { useController } from "yet-another-react-lightbox";
@@ -7,7 +9,6 @@ import {
   Columns2,
   Info,
   Copy,
-  Check,
   PencilLine,
   ChevronLeft,
   ChevronRight,
@@ -34,7 +35,6 @@ function downloadName(image, index) {
   );
 }
 function Details({ image, inputs, inspect, close, actions }) {
-  const [status, setStatus] = useState("");
   return (
     <section
       className="photo-details"
@@ -57,14 +57,14 @@ function Details({ image, inputs, inspect, close, actions }) {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(image.prompt);
-                setStatus(t("已复制"));
+                toast.success(t("已复制"));
               } catch {
-                setStatus(t("请手动复制"));
+                toast.info(t("请手动复制"));
               }
             }}
           >
-            {status === t("已复制") ? <Check /> : <Copy />}
-            {status || t("复制提示词")}
+            <Copy />
+            {t("复制提示词")}
           </Button>
         </>
       )}
@@ -149,6 +149,7 @@ function ViewerControl({ action, disabled }) {
   );
 }
 export function Viewer({ viewer, close, edit, busy, actions }) {
+  const [host, setHost] = useState(null);
   const images = viewer.images;
   const [index, setIndex] = useState(viewer.index);
   const [scale, setScale] = useState(1);
@@ -195,215 +196,240 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
     });
   }, [index]);
   return (
-    <Lightbox
+    <Dialog
       open
-      close={close}
-      index={index}
-      slides={slides}
-      plugins={[Zoom, Fullscreen]}
-      className={
-        "photo-view " +
-        (single ? "single" : "multiple") +
-        (details ? " has-details" : "")
-      }
-      on={{
-        view: ({ index: n }) => {
-          if (n !== index) {
-            toggle(false);
-            setIndex(n);
-          }
-        },
-        zoom: ({ zoom }) => setScale(zoom),
+      onOpenChange={(open) => {
+        if (!open) close();
       }}
-      carousel={{ finite: true, padding: 0, preload: 1 }}
-      animation={{ fade: 145, swipe: 210, zoom: 180 }}
-      controller={{ closeOnBackdropClick: true }}
-      zoom={{
-        ref: zoom,
-        scrollToZoom: true,
-        maxZoomPixelRatio: 5,
-        zoomInMultiplier: 1.5,
-      }}
-      labels={{
-        Close: t("关闭"),
-        Next: t("下一张"),
-        Previous: t("上一张"),
-        "Enter Fullscreen": t("全屏"),
-        "Exit Fullscreen": t("退出全屏"),
-      }}
-      toolbar={{
-        buttons: [
-          <div key="meta" className="photo-info">
-            {!single && (
-              <span>
-                {index + 1} / {images.length}
-              </span>
-            )}
-            <span>{current.size?.replace("x", " × ")}</span>
-          </div>,
-          <Button
-            key="detail"
-            title={t("作品详情")}
-            aria-label={t("作品详情")}
-            aria-pressed={details}
-            onClick={() => {
-              toggle(false);
-              showDetails(!details);
+    >
+      <DialogContent
+        className="preview-dialog"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <DialogTitle className="sr-only">{t("放大预览")}</DialogTitle>
+        <div ref={setHost} />
+        {host && (
+          <Lightbox
+            portal={{
+              root: host,
+              container: {
+                role: "region",
+                "aria-modal": undefined,
+                "aria-label": t("放大预览"),
+              },
             }}
-          >
-            <Info />
-          </Button>,
-          before && (
-            <Button
-              key="compare"
-              aria-label={t("原图对比")}
-              title={t("原图对比")}
-              aria-pressed={compare}
-              onClick={() => {
-                if (compare) toggle(false);
-                else inspect(0);
-              }}
-            >
-              <Columns2 />
-            </Button>
-          ),
-          !compare && (
-            <div className="scale-tools" key="zoomTools">
-              <Button
-                aria-label={t("缩小")}
-                disabled={scale <= 1}
-                onClick={() => zoom.current?.zoomOut()}
-              >
-                <Minus />
-              </Button>
-              <Button
-                aria-label={t("适应窗口")}
-                title={t("适应窗口")}
-                onClick={() => zoom.current?.changeZoom(1)}
-              >
-                {Math.round(scale * 100)}%
-              </Button>
-              <Button
-                aria-label={t("放大")}
-                onClick={() => zoom.current?.zoomIn()}
-              >
-                <Plus />
-              </Button>
-            </div>
-          ),
-          <Button
-            className="viewer-edit"
-            key="edit"
-            aria-label={t("继续修改")}
-            disabled={busy}
-            onClick={() => {
-              close();
-              edit(current);
+            open
+            close={close}
+            index={index}
+            slides={slides}
+            plugins={[Zoom, Fullscreen]}
+            className={
+              "photo-view " +
+              (single ? "single" : "multiple") +
+              (details ? " has-details" : "")
+            }
+            on={{
+              view: ({ index: n }) => {
+                if (n !== index) {
+                  toggle(false);
+                  setIndex(n);
+                }
+              },
+              zoom: ({ zoom }) => setScale(zoom),
             }}
-          >
-            <PencilLine />
-            <span>{t("继续修改")}</span>
-          </Button>,
-          <Button key="save" asChild>
-            <a
-              href={current.src}
-              download={downloadName(current, index)}
-              aria-label={t("下载")}
-              title={t("下载")}
-            >
-              <Download />
-            </a>
-          </Button>,
-          "fullscreen",
-          "close",
-        ],
-      }}
-      render={{
-        buttonZoom: () => null,
-        buttonPrev: () =>
-          single || compare ? null : (
-            <ViewerControl action="prev" disabled={index === 0} />
-          ),
-        buttonNext: () =>
-          single || compare ? null : (
-            <ViewerControl
-              action="next"
-              disabled={index === images.length - 1}
-            />
-          ),
-        buttonClose: () => <ViewerControl key="close" action="close" />,
-        buttonFullscreen: ({ fullscreen, disabled, enter, exit }) => {
-          const label = fullscreen ? t("退出全屏") : t("全屏");
-          return disabled ? null : (
-            <Button
-              className="yarl__button"
-              title={label}
-              aria-label={label}
-              onClick={fullscreen ? exit : enter}
-            >
-              {fullscreen ? <Minimize /> : <Maximize />}
-            </Button>
-          );
-        },
-        controls: () => (
-          <>
-            {details && (
-              <Details
-                key={index}
-                image={current}
-                actions={actions(current)}
-                inputs={inputs}
-                inspect={inspect}
-                close={() => showDetails(false)}
-              />
-            )}
-            {compare && before ? (
-              <div
-                className="wipe"
-                style={{ "--cut": divider + "%" }}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  if (e.key !== "Escape") e.stopPropagation();
-                }}
-              >
-                <img src={current.src} alt={t("生成结果")} />
-                <img src={before.src} alt={t("图 ") + (source + 1)} />
-                <span>
-                  {t("图")} {source + 1}
-                </span>
-                <span>{t("结果")}</span>
-                <i />
-                <Range
-                  aria-label={t("对比分界")}
-                  value={divider}
-                  min="0"
-                  max="100"
-                  onChange={(e) => move(e.target.value)}
-                />
-              </div>
-            ) : single ? null : (
-              <div
-                className="filmstrip"
-                ref={strip}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {images.map((image, n) => (
+            carousel={{ finite: true, padding: 0, preload: 1 }}
+            animation={{ fade: 145, swipe: 210, zoom: 180 }}
+            controller={{ closeOnBackdropClick: true }}
+            zoom={{
+              ref: zoom,
+              scrollToZoom: true,
+              maxZoomPixelRatio: 5,
+              zoomInMultiplier: 1.5,
+            }}
+            labels={{
+              Close: t("关闭"),
+              Next: t("下一张"),
+              Previous: t("上一张"),
+              "Enter Fullscreen": t("全屏"),
+              "Exit Fullscreen": t("退出全屏"),
+            }}
+            toolbar={{
+              buttons: [
+                <div key="meta" className="photo-info">
+                  {!single && (
+                    <span>
+                      {index + 1} / {images.length}
+                    </span>
+                  )}
+                  <span>{current.size?.replace("x", " × ")}</span>
+                </div>,
+                <Button
+                  key="detail"
+                  title={t("作品详情")}
+                  aria-label={t("作品详情")}
+                  aria-pressed={details}
+                  onClick={() => {
+                    toggle(false);
+                    showDetails(!details);
+                  }}
+                >
+                  <Info />
+                </Button>,
+                before && (
                   <Button
-                    key={n}
-                    aria-current={index === n}
-                    aria-label={t("查看第 ") + (n + 1) + t(" 张")}
-                    onClick={() => setIndex(n)}
+                    key="compare"
+                    aria-label={t("原图对比")}
+                    title={t("原图对比")}
+                    aria-pressed={compare}
+                    onClick={() => {
+                      if (compare) toggle(false);
+                      else inspect(0);
+                    }}
                   >
-                    <img loading="lazy" alt="" src={image.src} />
+                    <Columns2 />
                   </Button>
-                ))}
-              </div>
-            )}
-          </>
-        ),
-      }}
-    />
+                ),
+                !compare && (
+                  <div className="scale-tools" key="zoomTools">
+                    <Button
+                      aria-label={t("缩小")}
+                      disabled={scale <= 1}
+                      onClick={() => zoom.current?.zoomOut()}
+                    >
+                      <Minus />
+                    </Button>
+                    <Button
+                      aria-label={t("适应窗口")}
+                      title={t("适应窗口")}
+                      onClick={() => zoom.current?.changeZoom(1)}
+                    >
+                      {Math.round(scale * 100)}%
+                    </Button>
+                    <Button
+                      aria-label={t("放大")}
+                      onClick={() => zoom.current?.zoomIn()}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                ),
+                <Button
+                  className="viewer-edit"
+                  key="edit"
+                  aria-label={t("继续修改")}
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    edit(current);
+                  }}
+                >
+                  <PencilLine />
+                  <span>{t("继续修改")}</span>
+                </Button>,
+                <Button key="save" asChild title={t("下载")}>
+                  <a
+                    href={current.src}
+                    download={downloadName(current, index)}
+                    aria-label={t("下载")}
+                  >
+                    <Download />
+                  </a>
+                </Button>,
+                "fullscreen",
+                "close",
+              ],
+            }}
+            render={{
+              buttonZoom: () => null,
+              buttonPrev: () =>
+                single || compare ? null : (
+                  <ViewerControl action="prev" disabled={index === 0} />
+                ),
+              buttonNext: () =>
+                single || compare ? null : (
+                  <ViewerControl
+                    action="next"
+                    disabled={index === images.length - 1}
+                  />
+                ),
+              buttonClose: () => <ViewerControl key="close" action="close" />,
+              buttonFullscreen: ({ fullscreen, disabled, enter, exit }) => {
+                const label = fullscreen ? t("退出全屏") : t("全屏");
+                return disabled ? null : (
+                  <Button
+                    className="yarl__button"
+                    title={label}
+                    aria-label={label}
+                    onClick={fullscreen ? exit : enter}
+                  >
+                    {fullscreen ? <Minimize /> : <Maximize />}
+                  </Button>
+                );
+              },
+              controls: () => (
+                <>
+                  {details && (
+                    <Details
+                      key={index}
+                      image={current}
+                      actions={actions(current)}
+                      inputs={inputs}
+                      inspect={inspect}
+                      close={() => showDetails(false)}
+                    />
+                  )}
+                  {compare && before ? (
+                    <div
+                      className="wipe"
+                      style={{ "--cut": divider + "%" }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape") e.stopPropagation();
+                      }}
+                    >
+                      <img src={current.src} alt={t("生成结果")} />
+                      <img src={before.src} alt={t("图 ") + (source + 1)} />
+                      <span>
+                        {t("图")} {source + 1}
+                      </span>
+                      <span>{t("结果")}</span>
+                      <i />
+                      <Range
+                        aria-label={t("对比分界")}
+                        value={divider}
+                        min="0"
+                        max="100"
+                        onChange={(e) => move(e.target.value)}
+                      />
+                    </div>
+                  ) : single ? null : (
+                    <div
+                      className="filmstrip"
+                      ref={strip}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {images.map((image, n) => (
+                        <Button
+                          key={n}
+                          aria-current={index === n}
+                          aria-label={t("查看第 ") + (n + 1) + t(" 张")}
+                          onClick={() => setIndex(n)}
+                        >
+                          <img loading="lazy" alt="" src={image.src} />
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ),
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

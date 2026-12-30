@@ -1,3 +1,7 @@
+import { TooltipProvider } from "./ui/tooltip";
+import { Toaster } from "./ui/sonner";
+import { toast } from "sonner";
+import { Notice } from "./controls";
 import { useModels } from "./models";
 import { Button, Choice, Option, Range, Input, Textarea } from "./controls";
 import { t, language, setLanguage } from "./locale";
@@ -59,7 +63,7 @@ import {
   Undo2,
   Trash2,
 } from "lucide-react";
-import { Progress } from "./progress";
+import { Progress } from "./ui/progress";
 import { submit, request, time, stages } from "./jobs";
 import { library, initial, asData } from "./library";
 
@@ -86,13 +90,14 @@ function CodeBlock({ children }) {
   return (
     <div className="codebox">
       <Button
-        title={t("复制回答")}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(ref.current.innerText);
             copy(true);
             setTimeout(() => copy(false), 2000);
-          } catch {}
+          } catch {
+            toast.info(t("请手动复制"));
+          }
         }}
       >
         <Copy />
@@ -146,7 +151,7 @@ function Thinking({ job }) {
         </div>
         <Progress
           aria-label={label}
-          className={pct == null ? "pending" : ""}
+
           value={pct}
         />
       </section>
@@ -190,7 +195,7 @@ function Thinking({ job }) {
       </div>
       <Progress
         aria-label={steps ? t("采样进度") : t("阶段进度")}
-        className={percent === null ? "pending" : ""}
+
         value={percent}
       />
       <details open>
@@ -375,13 +380,7 @@ function Studio() {
   function preview(images, index = 0) {
     setViewer({ images, index, gallery });
   }
-  const [feedback, notify] = useState("");
   const changes = useRef(null);
-  useEffect(() => {
-    if (!feedback) return;
-    const timeout = setTimeout(() => notify(""), 2600);
-    return () => clearTimeout(timeout);
-  }, [feedback]);
   useEffect(() => {
     const channel = new BroadcastChannel("qwen-gallery");
     changes.current = channel;
@@ -426,9 +425,9 @@ function Studio() {
       setItems((old) => old.filter((i) => !removed.includes(i.id)));
       changes.current.postMessage({ removed });
       choose(null);
-      notify(t("已删除 ") + removed.length + t(" 张作品"));
+      toast.success(t("已删除 ") + removed.length + t(" 张作品"));
     } catch {
-      notify(t("删除失败，请检查浏览器存储权限"));
+      toast.error(t("删除失败，请检查浏览器存储权限"));
     }
   }
   async function rename(key, title) {
@@ -477,9 +476,9 @@ function Studio() {
         thread: key,
         removed: rows.map((r) => r.id),
       });
-      notify(rows.length ? t("对话已删除") : t("草稿已删除"));
+      toast.success(rows.length ? t("对话已删除") : t("草稿已删除"));
     } catch {
-      notify(t("删除失败，请检查浏览器存储权限"));
+      toast.error(t("删除失败，请检查浏览器存储权限"));
     }
   }
   const rows = [
@@ -663,12 +662,12 @@ function Studio() {
       await removeConversation([work]);
       setItems((rows) => rows.filter((row) => row.id !== work.id));
       changes.current.postMessage({ removed: [work.id] });
-      notify(t("作品已删除"));
+      toast.success(t("作品已删除"));
       if (compare === work.id) {
         setCompare(false);
       }
     } catch {
-      window.alert(t("删除失败，请检查浏览器存储权限后重试。"));
+      toast.error(t("删除失败，请检查浏览器存储权限后重试。"));
     }
   }
   function reset() {
@@ -1813,9 +1812,9 @@ function Studio() {
                                         await navigator.clipboard.writeText(
                                           row.answer,
                                         );
-                                        notify(t("回答已复制"));
+                                        toast.success(t("回答已复制"));
                                       } catch {
-                                        notify(t("请手动复制"));
+                                        toast.info(t("请手动复制"));
                                       }
                                     }}
                                   >
@@ -2048,7 +2047,7 @@ function Studio() {
               </ThreadPrimitive.Viewport>
               <div className="dock">
                 {busy && <Thinking job={job} />}
-                {notice && <p role="status">{notice}</p>}
+                {notice && <Notice>{notice}</Notice>}
                 {ref && size === "original" && (
                   <small className="resolution">
                     {t("按图 1 输出")} {outputSize.replace("x", " × ")}
@@ -2292,11 +2291,6 @@ function Studio() {
             </ThreadPrimitive.Root>
           )}
         </section>
-        {feedback && (
-          <div role="status" className="feedback">
-            {feedback}
-          </div>
-        )}
         {settings && (
           <SettingsDialog
             initial={settings}
@@ -2380,4 +2374,13 @@ function Studio() {
     </AssistantRuntimeProvider>
   );
 }
-createRoot(document.getElementById("root")).render(<Studio />);
+createRoot(document.getElementById("root")).render(
+  <TooltipProvider
+    delayDuration={460}
+    skipDelayDuration={120}
+    disableHoverableContent
+  >
+    <Studio />
+    <Toaster position="bottom-center" duration={2800} visibleToasts={3} />
+  </TooltipProvider>,
+);

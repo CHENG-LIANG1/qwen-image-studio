@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { clsx as cn } from "clsx";
+import { cn } from "./utils";
 import { Progress as ProgressPrimitive } from "radix-ui";
 
 function Progress({
