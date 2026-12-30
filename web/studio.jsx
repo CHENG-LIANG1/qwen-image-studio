@@ -23,12 +23,11 @@ import {
   LayoutGrid,
   Grid3X3,
   ArrowUpDown,
-  ArrowUpRight,
 } from "lucide-react";
 import { combine, Combination } from "./combine";
 import { Viewer } from "./viewer";
 import { removeConversation } from "./library";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { Search, RefreshCw, ArrowDown, Expand } from "lucide-react";
 import { imageTypes, pasteImages, resolveImage } from "./clipboard";
 import { exactImage, renderSize } from "./library";
@@ -36,6 +35,9 @@ import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AssistantRuntimeProvider,
+  AuiIf,
+  SuggestionPrimitive,
+  useAuiState,
   ComposerPrimitive,
   useExternalStoreRuntime,
   ThreadPrimitive,
@@ -107,6 +109,56 @@ function CodeBlock({ children }) {
       </Button>
       <pre ref={ref}>{children}</pre>
     </div>
+  );
+}
+// Compact adaptation of Assistant UI Thread (MIT, see ui/LICENSE.assistant-ui).
+function AssistantImage({ image }) {
+  const running = useAuiState(
+    (state) => state.message.status?.type === "running",
+  );
+  return <img src={image} alt={running ? t("生成预览") : t("生成结果")} />;
+}
+function AssistantText({ text }) {
+  return (
+    <div data-slot="aui_assistant-message-content" className="prose">
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          pre: CodeBlock,
+          img: ({ alt }) => <span>{alt}</span>,
+          a: ({ href, children }) =>
+            /^https?:\/\//.test(href || "") ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            ) : (
+              <span>{children}</span>
+            ),
+        }}
+      >
+        {text}
+      </Markdown>
+    </div>
+  );
+}
+function SuggestionItem() {
+  const title = useAuiState((s) => s.suggestion.title);
+  return (
+    <SuggestionPrimitive.Trigger
+      send={false}
+      render={<Button />}
+      className="aui-thread-welcome-suggestion"
+      aria-label={title}
+      onClick={() =>
+        requestAnimationFrame(() =>
+          document.querySelector(".composer textarea")?.focus(),
+        )
+      }
+    >
+      <ChevronRight aria-hidden="true" />
+      <SuggestionPrimitive.Title />
+      <SuggestionPrimitive.Description className="suggestion-hint" />
+    </SuggestionPrimitive.Trigger>
   );
 }
 function StopButton({ job }) {
@@ -256,7 +308,6 @@ function Studio() {
   const outputSize = size === "original" ? ref?.size || "768x768" : size;
   const [collapsed, collapse] = useState(() => window.innerWidth < 760);
 
-  const feed = useRef();
   const [ready, setReady] = useState(false);
   const [selection, choose] = useState(null);
   const drafts = useRef(new Map());
@@ -552,7 +603,30 @@ function Studio() {
       result,
     ];
   });
+  const suggestions = useMemo(
+    () =>
+      [
+        [
+          t("胶片摄影"),
+          t("雨后的东京街头，路面倒映着霓虹灯，35mm 胶片摄影，低饱和色调"),
+        ],
+        [
+          t("建筑空间"),
+          t("海岸边的清水混凝土美术馆，午后侧光穿过天窗，长焦建筑摄影"),
+        ],
+        [
+          t("水彩插画"),
+          t("山间的小火车驶过茶田，远处云海翻涌，湿画法水彩，保留纸张纹理"),
+        ],
+      ].map(([title, prompt], i) => ({
+        title,
+        prompt,
+        label: [t("雨夜霓虹"), t("海岸美术馆"), t("山间列车")][i],
+      })),
+    [language],
+  );
   const runtime = useExternalStoreRuntime({
+    suggestions,
     messages,
     convertMessage: (message) => message,
     isRunning: busy,
@@ -601,9 +675,6 @@ function Studio() {
     sessionStorage.setItem("thread", current);
     if (!job) setPrompt(drafts.current.get(current)?.prompt || "");
   }, [current]);
-  useEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [current, turns.length, busy, gallery, !!job?.preview]);
   useEffect(() => {
     library("getAll")
       .then((rows) => {
@@ -890,12 +961,6 @@ function Studio() {
           controller.signal,
           (answer) => {
             setJob((old) => (old?.chat ? { ...old, answer } : old));
-            const node = feed.current;
-            if (
-              node &&
-              node.scrollHeight - node.scrollTop - node.clientHeight < 100
-            )
-              requestAnimationFrame(() => (node.scrollTop = node.scrollHeight));
           },
           memory?.ids.length <= contextTurns.length ? memory : null,
           async (phase) => {
@@ -1208,7 +1273,7 @@ function Studio() {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <main
-        style={{ "--chat-size": (prefs.fontSize || 15) + "px" }}
+        style={{ "--chat-size": (prefs.fontSize || 14) + "px" }}
         className={collapsed ? "workspace closed" : "workspace"}
         onDragOver={(e) => {
           e.preventDefault();
@@ -1715,634 +1780,620 @@ function Studio() {
           ) : (
             <ThreadPrimitive.Root
               className={
-                !turns.length && !busy ? "conversation empty" : "conversation"
+                "aui-root aui-thread-root conversation" +
+                (!turns.length && !busy ? " empty" : "")
               }
             >
               <ThreadPrimitive.Viewport
                 className="feed"
-                ref={feed}
+                data-slot="aui_thread-viewport"
+                turnAnchor="bottom"
                 role="log"
                 aria-label={t("对话记录")}
               >
-                {!turns.length && !busy && (
-                  <div className="welcome">
-                    <h2>
-                      {split
-                        ? t("调整画面衔接")
-                        : refs.length
-                          ? t("想怎样修改画面？")
-                          : t("今天想聊什么，或画点什么？")}
-                    </h2>
-                  </div>
-                )}
-                <ThreadPrimitive.Messages>
-                  {({ message }) => {
-                    const row = message.metadata.custom.row;
-                    if (message.role === "user")
-                      return (
-                        <MessagePrimitive.Root className="question">
-                          <div>
-                            <MessagePrimitive.Attachments>
-                              {({ attachment }) => (
-                                <AttachmentPrimitive.Root>
-                                  <Button
-                                    onClick={() =>
-                                      preview(row.inputs, Number(attachment.id))
-                                    }
-                                  >
-                                    <img
-                                      src={
-                                        row.inputs[Number(attachment.id)].src
-                                      }
-                                      alt={attachment.name}
-                                    />
-                                  </Button>
-                                </AttachmentPrimitive.Root>
-                              )}
-                            </MessagePrimitive.Attachments>
-                          </div>
-                          {row.inputs
-                            ?.filter((i) => i.reply)
-                            .map((image) => (
-                              <Button
-                                className="reply-chip"
-                                key={image.id}
-                                onClick={() => {
-                                  const el = document.getElementById(
-                                    "turn-" + image.id,
-                                  );
-                                  if (el)
-                                    el.scrollIntoView({ block: "center" });
-                                  else preview([image]);
-                                }}
-                              >
-                                <Reply />
-                                <span>
-                                  {t("追问 ·")} {image.prompt}
-                                </span>
-                              </Button>
-                            ))}
-                          <MessagePrimitive.Parts />
-                          <ActionBarPrimitive.Root className="copybar">
-                            <Button
-                              aria-label={t("编辑问题")}
-                              title={t("编辑问题")}
-                              disabled={busy || reading}
-                              onClick={() => {
-                                setPrompt(row.prompt);
-                                setRefs(row.inputs || []);
-                                setSplit(row.split || 0);
-                                setSize(row.size || "768x768");
-                                setMode(row.chat ? "聊天" : "绘图");
-                                focusComposer();
-                              }}
+                <div className="thread-column">
+                  <AuiIf condition={(state) => state.thread.isEmpty}>
+                    <div className="aui-thread-welcome-root">
+                      <h2>
+                        {split
+                          ? t("调整画面衔接")
+                          : refs.length
+                            ? t("想怎样修改画面？")
+                            : t("今天想聊什么，或画点什么？")}
+                      </h2>
+                    </div>
+                  </AuiIf>
+                  <div data-slot="aui_message-group">
+                    <ThreadPrimitive.Messages>
+                      {({ message }) => {
+                        const row = message.metadata.custom.row;
+                        if (message.role === "user")
+                          return (
+                            <MessagePrimitive.Root
+                              data-role="user"
+                              data-slot="aui_user-message-root"
+                              className="question"
                             >
-                              <PencilLine />
-                            </Button>
-                            <Button
-                              aria-label={t("引用这条消息")}
-                              title={t("引用这条消息")}
-                              disabled={busy}
-                              onClick={() => quoteText(row)}
-                            >
-                              <Quote />
-                            </Button>
-                            <ActionBarPrimitive.Copy
-                              render={<Button />}
-                              title={t("复制提示词")}
-                            >
-                              <Copy />
-                            </ActionBarPrimitive.Copy>
-                          </ActionBarPrimitive.Root>
-                        </MessagePrimitive.Root>
-                      );
-                    if (row.chat)
-                      return (
-                        <MessagePrimitive.Root className="text-reply">
-                          <div className="byline">
-                            {row.modelName ||
-                              models.current("chat")?.name ||
-                              "Qwen3-VL 8B"}
-                            {!row.pending && (
-                              <ActionBarPrimitive.Root className="actions">
-                                <More label={t("回答操作")}>
+                              <div>
+                                <MessagePrimitive.Attachments>
+                                  {({ attachment }) => (
+                                    <AttachmentPrimitive.Root>
+                                      <Button
+                                        onClick={() =>
+                                          preview(
+                                            row.inputs,
+                                            Number(attachment.id),
+                                          )
+                                        }
+                                      >
+                                        <img
+                                          src={
+                                            row.inputs[Number(attachment.id)]
+                                              .src
+                                          }
+                                          alt={attachment.name}
+                                        />
+                                      </Button>
+                                    </AttachmentPrimitive.Root>
+                                  )}
+                                </MessagePrimitive.Attachments>
+                              </div>
+                              {row.inputs
+                                ?.filter((i) => i.reply)
+                                .map((image) => (
                                   <Button
-                                    disabled={
-                                      busy ||
-                                      reading ||
-                                      !!prompt.trim() ||
-                                      !!refs.length
-                                    }
-                                    onClick={() => send(row.prompt, row)}
-                                  >
-                                    <RefreshCw />
-                                    {t("重新回答")}
-                                  </Button>
-                                  <Button
-                                    disabled={busy}
-                                    onClick={() =>
-                                      quoteText({ prompt: row.answer })
-                                    }
-                                  >
-                                    <Quote />
-                                    {t("引用回答")}
-                                  </Button>
-                                  <Button
-                                    onClick={async () => {
-                                      try {
-                                        await navigator.clipboard.writeText(
-                                          row.answer,
-                                        );
-                                        toast.success(t("回答已复制"));
-                                      } catch {
-                                        toast.info(t("请手动复制"));
-                                      }
+                                    className="reply-chip"
+                                    key={image.id}
+                                    onClick={() => {
+                                      const el = document.getElementById(
+                                        "turn-" + image.id,
+                                      );
+                                      if (el)
+                                        el.scrollIntoView({ block: "center" });
+                                      else preview([image]);
                                     }}
                                   >
-                                    <Copy />
-                                    {t("复制回答")}
+                                    <Reply />
+                                    <span>
+                                      {t("追问 ·")} {image.prompt}
+                                    </span>
                                   </Button>
+                                ))}
+                              <div className="aui-user-message-content-wrapper">
+                                <div className="aui-user-message-content">
+                                  <MessagePrimitive.Parts />
+                                </div>
+                                <ActionBarPrimitive.Root
+                                  hideWhenRunning
+                                  className="copybar aui-user-action-bar-root"
+                                >
                                   <Button
-                                    disabled={busy}
+                                    aria-label={t("编辑问题")}
+                                    title={t("编辑问题")}
+                                    disabled={busy || reading}
                                     onClick={() => {
-                                      setMode("绘图");
-                                      setPrompt(row.answer);
+                                      setPrompt(row.prompt);
+                                      setRefs(row.inputs || []);
+                                      setSplit(row.split || 0);
+                                      setSize(row.size || "768x768");
+                                      setMode(row.chat ? "聊天" : "绘图");
                                       focusComposer();
                                     }}
                                   >
-                                    <ImagePlus />
-                                    {t("用回答绘图")}
-                                  </Button>
-                                </More>
-                              </ActionBarPrimitive.Root>
-                            )}
-                          </div>
-                          {row.pending && !row.answer ? (
-                            <Thinking job={row} />
-                          ) : (
-                            <div className="prose">
-                              <Markdown
-                                remarkPlugins={[remarkGfm]}
-                                components={{
-                                  pre: CodeBlock,
-                                  img: ({ alt }) => <span>{alt}</span>,
-                                  a: ({ href, children }) =>
-                                    /^https?:\/\//.test(href || "") ? (
-                                      <a
-                                        href={href}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                      >
-                                        {children}
-                                      </a>
-                                    ) : (
-                                      <span>{children}</span>
-                                    ),
-                                }}
-                              >
-                                {row.answer || "…"}
-                              </Markdown>
-                            </div>
-                          )}
-                        </MessagePrimitive.Root>
-                      );
-                    const src = row.pending
-                      ? message.content[0]?.image
-                      : row.src;
-                    const parent =
-                      items.find((i) => i.id === row.parent) ||
-                      row.original ||
-                      row.inputs?.[0];
-                    const slides = [
-                      ...(row.inputs?.length
-                        ? row.inputs
-                        : parent
-                          ? [parent]
-                          : []),
-                      { ...row, src },
-                    ];
-                    return (
-                      <MessagePrimitive.Root asChild>
-                        <article
-                          id={"turn-" + row.id}
-                          className={
-                            compare === row.id
-                              ? "comparing"
-                              : row.pending
-                                ? "rendering"
-                                : ""
-                          }
-                          style={{
-                            "--ratio":
-                              row.size.split("x")[0] / row.size.split("x")[1],
-                          }}
-                        >
-                          <div className="byline">
-                            {row.legacy
-                              ? t("历史作品")
-                              : row.modelName || "Qwen Image"}
-                            <small>
-                              {row.split
-                                ? t("上下组合 · ") + row.split + "% · "
-                                : row.inputs?.length
-                                  ? row.inputs.length + t(" 张参考图 · ")
-                                  : ""}
-                              {row.size.replace("x", " × ")}
-                              {row.duration ? " · " + time(row.duration) : ""}
-                            </small>
-                            {!row.pending && (
-                              <ActionBarPrimitive.Root className="actions">
-                                <More label={t("图片操作")}>
-                                  {heartButton(row.id)}
-                                  {followActions(row)}
-                                  <Button
-                                    disabled={busy || reading}
-                                    onClick={() => addReferences([row])}
-                                  >
-                                    <ImagePlus />
-                                    {t("引用图片")}
-                                  </Button>
-                                  {!row.legacy && (
-                                    <Button
-                                      disabled={busy || reading}
-                                      onClick={() =>
-                                        start(
-                                          row.prompt,
-                                          row.inputs || [],
-                                          row.size,
-                                          row.split || 0,
-                                          row.renderPrompt || row.prompt,
-                                        )
-                                      }
-                                    >
-                                      <RefreshCw />
-                                      {t("重新生成")}
-                                    </Button>
-                                  )}
-                                  <Button
-                                    disabled={busy}
-                                    onClick={() => edit(row)}
-                                  >
                                     <PencilLine />
-                                    {t("继续修改")}
-                                  </Button>
-                                  {parent && (
-                                    <Button
-                                      onClick={() =>
-                                        setCompare(
-                                          compare === row.id ? false : row.id,
-                                        )
-                                      }
-                                    >
-                                      <Columns2 />
-                                      {compare === row.id
-                                        ? t("单图")
-                                        : t("对比")}
-                                    </Button>
-                                  )}
-                                  {!row.legacy && (
-                                    <Button
-                                      disabled={busy}
-                                      onClick={() => setPrompt(row.prompt)}
-                                    >
-                                      <Copy />
-                                      {t("复用提示词")}
-                                    </Button>
-                                  )}
-                                  {!!row.inputs?.length && (
-                                    <Button
-                                      disabled={busy}
-                                      onClick={() => {
-                                        setRefs(row.inputs);
-                                        setSplit(row.split || 0);
-                                        setPrompt(row.prompt);
-                                        setSize(
-                                          row.inputs[0].size === row.size
-                                            ? "original"
-                                            : row.size,
-                                        );
-                                      }}
-                                    >
-                                      <Undo2 />
-                                      {t("恢复输入")}
-                                    </Button>
-                                  )}
-                                  <Button asChild>
-                                    <a
-                                      download={"Qwen-" + row.id + ".png"}
-                                      href={row.src}
-                                    >
-                                      <Download />
-                                      {t("下载")}
-                                    </a>
                                   </Button>
                                   <Button
+                                    aria-label={t("引用这条消息")}
+                                    title={t("引用这条消息")}
                                     disabled={busy}
-                                    onClick={() => removeWork(row)}
+                                    onClick={() => quoteText(row)}
                                   >
-                                    <Trash2 />
-                                    {t("删除作品")}
+                                    <Quote />
                                   </Button>
-                                </More>
-                              </ActionBarPrimitive.Root>
-                            )}
-                          </div>
-                          {row.pending && <Thinking job={row} />}
-                          <div className="answer">
-                            {compare === row.id && parent && (
+                                  <ActionBarPrimitive.Copy
+                                    render={<Button />}
+                                    title={t("复制提示词")}
+                                  >
+                                    <Copy />
+                                  </ActionBarPrimitive.Copy>
+                                </ActionBarPrimitive.Root>
+                              </div>
+                            </MessagePrimitive.Root>
+                          );
+                        if (row.chat)
+                          return (
+                            <MessagePrimitive.Root
+                              data-role="assistant"
+                              data-slot="aui_assistant-message-root"
+                              className="text-reply"
+                            >
+                              {row.pending && !row.answer ? (
+                                <Thinking job={row} />
+                              ) : (
+                                <MessagePrimitive.Parts
+                                  components={{ Text: AssistantText }}
+                                />
+                              )}
+                              {!row.pending && (
+                                <div
+                                  className="byline"
+                                  data-slot="aui_assistant-message-footer"
+                                >
+                                  {row.modelName ||
+                                    models.current("chat")?.name ||
+                                    "Qwen3-VL 8B"}
+                                  <ActionBarPrimitive.Root className="actions">
+                                    <More label={t("回答操作")}>
+                                      <Button
+                                        disabled={
+                                          busy ||
+                                          reading ||
+                                          !!prompt.trim() ||
+                                          !!refs.length
+                                        }
+                                        onClick={() => send(row.prompt, row)}
+                                      >
+                                        <RefreshCw />
+                                        {t("重新回答")}
+                                      </Button>
+                                      <Button
+                                        disabled={busy}
+                                        onClick={() =>
+                                          quoteText({ prompt: row.answer })
+                                        }
+                                      >
+                                        <Quote />
+                                        {t("引用回答")}
+                                      </Button>
+                                      <Button
+                                        onClick={async () => {
+                                          try {
+                                            await navigator.clipboard.writeText(
+                                              row.answer,
+                                            );
+                                            toast.success(t("回答已复制"));
+                                          } catch {
+                                            toast.info(t("请手动复制"));
+                                          }
+                                        }}
+                                      >
+                                        <Copy />
+                                        {t("复制回答")}
+                                      </Button>
+                                      <Button
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setMode("绘图");
+                                          setPrompt(row.answer);
+                                          focusComposer();
+                                        }}
+                                      >
+                                        <ImagePlus />
+                                        {t("用回答绘图")}
+                                      </Button>
+                                    </More>
+                                  </ActionBarPrimitive.Root>
+                                </div>
+                              )}
+                            </MessagePrimitive.Root>
+                          );
+                        const src = row.pending
+                          ? message.content[0]?.image
+                          : row.src;
+                        const parent =
+                          items.find((i) => i.id === row.parent) ||
+                          row.original ||
+                          row.inputs?.[0];
+                        const slides = [
+                          ...(row.inputs?.length
+                            ? row.inputs
+                            : parent
+                              ? [parent]
+                              : []),
+                          { ...row, src },
+                        ];
+                        return (
+                          <MessagePrimitive.Root asChild>
+                            <article
+                              data-role="assistant"
+                              data-slot="aui_assistant-message-root"
+                              id={"turn-" + row.id}
+                              className={
+                                compare === row.id
+                                  ? "comparing"
+                                  : row.pending
+                                    ? "rendering"
+                                    : ""
+                              }
+                              style={{
+                                "--ratio":
+                                  row.size.split("x")[0] /
+                                  row.size.split("x")[1],
+                              }}
+                            >
+                              <div className="byline">
+                                {row.legacy
+                                  ? t("历史作品")
+                                  : row.modelName || "Qwen Image"}
+                                <small>
+                                  {row.split
+                                    ? t("上下组合 · ") + row.split + "% · "
+                                    : row.inputs?.length
+                                      ? row.inputs.length + t(" 张参考图 · ")
+                                      : ""}
+                                  {row.size.replace("x", " × ")}
+                                  {row.duration
+                                    ? " · " + time(row.duration)
+                                    : ""}
+                                </small>
+                                {!row.pending && (
+                                  <ActionBarPrimitive.Root className="actions">
+                                    <More label={t("图片操作")}>
+                                      {heartButton(row.id)}
+                                      {followActions(row)}
+                                      <Button
+                                        disabled={busy || reading}
+                                        onClick={() => addReferences([row])}
+                                      >
+                                        <ImagePlus />
+                                        {t("引用图片")}
+                                      </Button>
+                                      {!row.legacy && (
+                                        <Button
+                                          disabled={busy || reading}
+                                          onClick={() =>
+                                            start(
+                                              row.prompt,
+                                              row.inputs || [],
+                                              row.size,
+                                              row.split || 0,
+                                              row.renderPrompt || row.prompt,
+                                            )
+                                          }
+                                        >
+                                          <RefreshCw />
+                                          {t("重新生成")}
+                                        </Button>
+                                      )}
+                                      <Button
+                                        disabled={busy}
+                                        onClick={() => edit(row)}
+                                      >
+                                        <PencilLine />
+                                        {t("继续修改")}
+                                      </Button>
+                                      {parent && (
+                                        <Button
+                                          onClick={() =>
+                                            setCompare(
+                                              compare === row.id
+                                                ? false
+                                                : row.id,
+                                            )
+                                          }
+                                        >
+                                          <Columns2 />
+                                          {compare === row.id
+                                            ? t("单图")
+                                            : t("对比")}
+                                        </Button>
+                                      )}
+                                      {!row.legacy && (
+                                        <Button
+                                          disabled={busy}
+                                          onClick={() => setPrompt(row.prompt)}
+                                        >
+                                          <Copy />
+                                          {t("复用提示词")}
+                                        </Button>
+                                      )}
+                                      {!!row.inputs?.length && (
+                                        <Button
+                                          disabled={busy}
+                                          onClick={() => {
+                                            setRefs(row.inputs);
+                                            setSplit(row.split || 0);
+                                            setPrompt(row.prompt);
+                                            setSize(
+                                              row.inputs[0].size === row.size
+                                                ? "original"
+                                                : row.size,
+                                            );
+                                          }}
+                                        >
+                                          <Undo2 />
+                                          {t("恢复输入")}
+                                        </Button>
+                                      )}
+                                      <Button asChild>
+                                        <a
+                                          download={"Qwen-" + row.id + ".png"}
+                                          href={row.src}
+                                        >
+                                          <Download />
+                                          {t("下载")}
+                                        </a>
+                                      </Button>
+                                      <Button
+                                        disabled={busy}
+                                        onClick={() => removeWork(row)}
+                                      >
+                                        <Trash2 />
+                                        {t("删除作品")}
+                                      </Button>
+                                    </More>
+                                  </ActionBarPrimitive.Root>
+                                )}
+                              </div>
+                              {row.pending && <Thinking job={row} />}
+                              <div className="answer">
+                                {compare === row.id && parent && (
+                                  <Button
+                                    className="before-image"
+                                    onClick={() => preview(slides, 0)}
+                                  >
+                                    <img src={parent.src} alt={t("原图")} />
+                                  </Button>
+                                )}
+                                {src && (
+                                  <Button
+                                    onClick={() =>
+                                      preview(slides, slides.length - 1)
+                                    }
+                                  >
+                                    <AssistantImage image={src} />
+                                  </Button>
+                                )}
+                              </div>
+                            </article>
+                          </MessagePrimitive.Root>
+                        );
+                      }}
+                    </ThreadPrimitive.Messages>
+                  </div>
+                  <ThreadPrimitive.ViewportFooter className="aui-thread-viewport-footer">
+                    <ThreadPrimitive.ScrollToBottom
+                      render={<Button />}
+                      className="bottom aui-thread-scroll-to-bottom"
+                      title={t("回到底部")}
+                    >
+                      <ArrowDown />
+                    </ThreadPrimitive.ScrollToBottom>
+                    <div className="dock">
+                      {notice && <Notice>{notice}</Notice>}
+                      {ref && size === "original" && (
+                        <small className="resolution">
+                          {t("按图 1 输出")} {outputSize.replace("x", " × ")}
+                          {outputSize !== renderSize(outputSize) &&
+                            t(" · 推理 ") +
+                              renderSize(outputSize).replace("x", " × ") +
+                              t("，完成后缩放至原尺寸")}
+                        </small>
+                      )}
+                      <ComposerPrimitive.Root className="aui-composer-root">
+                        <div
+                          className="composer"
+                          data-slot="aui_composer-shell"
+                        >
+                          {!busy && refs.some((i) => i.reply) && (
+                            <div className="reply-banner">
+                              <Reply />
+                              <span>
+                                {t("追问 ·")} {refs.find((i) => i.reply).prompt}
+                              </span>
                               <Button
-                                className="before-image"
-                                onClick={() => preview(slides, 0)}
-                              >
-                                <img src={parent.src} alt={t("原图")} />
-                              </Button>
-                            )}
-                            {src && (
-                              <Button
+                                type="button"
+                                aria-label={t("取消追问")}
                                 onClick={() =>
-                                  preview(slides, slides.length - 1)
+                                  setRefs(refs.filter((i) => !i.reply))
                                 }
                               >
-                                <img
-                                  src={src}
-                                  onLoad={(event) => {
-                                    const article =
-                                      event.currentTarget.closest("article");
-                                    if (
-                                      article ===
-                                        feed.current?.lastElementChild &&
-                                      !compare &&
-                                      !row.pending
-                                    )
-                                      feed.current.scrollTop =
-                                        feed.current.scrollHeight;
-                                  }}
-                                  alt={
-                                    row.pending ? t("生成预览") : t("生成结果")
-                                  }
-                                />
+                                <X />
                               </Button>
-                            )}
-                          </div>
-                        </article>
-                      </MessagePrimitive.Root>
-                    );
-                  }}
-                </ThreadPrimitive.Messages>
-                <ThreadPrimitive.ScrollToBottom
-                  render={<Button />}
-                  className="bottom"
-                  title={t("回到底部")}
-                >
-                  <ArrowDown />
-                </ThreadPrimitive.ScrollToBottom>
-              </ThreadPrimitive.Viewport>
-              <div className="dock">
-                {notice && <Notice>{notice}</Notice>}
-                {ref && size === "original" && (
-                  <small className="resolution">
-                    {t("按图 1 输出")} {outputSize.replace("x", " × ")}
-                    {outputSize !== renderSize(outputSize) &&
-                      t(" · 推理 ") +
-                        renderSize(outputSize).replace("x", " × ") +
-                        t("，完成后缩放至原尺寸")}
-                  </small>
-                )}
-                <ComposerPrimitive.Root className="composer">
-                  {!busy && refs.some((i) => i.reply) && (
-                    <div className="reply-banner">
-                      <Reply />
-                      <span>
-                        {t("追问 ·")} {refs.find((i) => i.reply).prompt}
-                      </span>
-                      <Button
-                        type="button"
-                        aria-label={t("取消追问")}
-                        onClick={() => setRefs(refs.filter((i) => !i.reply))}
-                      >
-                        <X />
-                      </Button>
-                    </div>
-                  )}
-                  {refs.length > 0 && (
-                    <div className="refs">
-                      {refs.map((image, i) => (
-                        <div className="thumb" key={i}>
-                          <Button
-                            type="button"
-                            title={t("预览参考图")}
-                            onClick={() => preview(refs, i)}
-                          >
-                            <img src={image.src} alt={t("图 ") + (i + 1)} />
-                          </Button>
-                          <strong>
-                            {t("图")} {i + 1}
-                          </strong>
-                          {i > 0 && (
+                            </div>
+                          )}
+                          {refs.length > 0 && (
+                            <div className="refs">
+                              {refs.map((image, i) => (
+                                <div className="thumb" key={i}>
+                                  <Button
+                                    type="button"
+                                    title={t("预览参考图")}
+                                    onClick={() => preview(refs, i)}
+                                  >
+                                    <img
+                                      src={image.src}
+                                      alt={t("图 ") + (i + 1)}
+                                    />
+                                  </Button>
+                                  <strong>
+                                    {t("图")} {i + 1}
+                                  </strong>
+                                  {i > 0 && (
+                                    <Button
+                                      type="button"
+                                      disabled={busy}
+                                      title={t("向前移动")}
+                                      onClick={() => move(i, -1)}
+                                    >
+                                      <ArrowLeft />
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    disabled={busy}
+                                    title={t("移除")}
+                                    onClick={() =>
+                                      setRefs(refs.filter((_, n) => n !== i))
+                                    }
+                                  >
+                                    <X />
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {refs.length === 2 && !busy && (
+                            <Combination
+                              images={refs}
+                              size={outputSize}
+                              split={split}
+                              change={setSplit}
+                              update={setRefs}
+                              preview={preview}
+                            />
+                          )}
+                          <ComposerPrimitive.Input
+                            render={<Textarea />}
+                            disabled={busy}
+                            submitMode={prefs.shortcut || "enter"}
+                            className="aui-composer-input"
+                            aria-label={
+                              language === "en" ? "Message" : "消息输入框"
+                            }
+                            enterKeyHint="send"
+                            rows={1}
+                            maxRows={5}
+                            placeholder={
+                              mode === "聊天"
+                                ? t("输入问题，或上传图片提问…")
+                                : refs.some((i) => i.reply)
+                                  ? t("继续描述想调整的地方…")
+                                  : split
+                                    ? t(
+                                        "描述两部分如何衔接，例如统一光线和背景…",
+                                      )
+                                    : refs.length > 1
+                                      ? t(
+                                          "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…",
+                                        )
+                                      : ref
+                                        ? t("描述要修改的部分…")
+                                        : mode === "自动"
+                                          ? t("问点什么，或描述想创作的画面…")
+                                          : t("描述你的画面…")
+                            }
+                          />
+                          <div className="row aui-composer-action-wrapper">
+                            <Input
+                              ref={input}
+                              hidden
+                              type="file"
+                              multiple
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={(e) => {
+                                upload(e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
                             <Button
                               type="button"
                               disabled={busy}
-                              title={t("向前移动")}
-                              onClick={() => move(i, -1)}
+                              aria-label={ref ? t("追加图片") : t("添加图片")}
+                              title={ref ? t("追加图片") : t("添加图片")}
+                              onClick={() => input.current.click()}
                             >
-                              <ArrowLeft />
+                              <Plus />
                             </Button>
-                          )}
-                          <Button
-                            type="button"
-                            disabled={busy}
-                            title={t("移除")}
-                            onClick={() =>
-                              setRefs(refs.filter((_, n) => n !== i))
-                            }
-                          >
-                            <X />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {refs.length === 2 && !busy && (
-                    <Combination
-                      images={refs}
-                      size={outputSize}
-                      split={split}
-                      change={setSplit}
-                      update={setRefs}
-                      preview={preview}
-                    />
-                  )}
-                  <ComposerPrimitive.Input
-                    render={<Textarea />}
-                    disabled={busy}
-                    submitMode={prefs.shortcut || "enter"}
-                    rows={2}
-                    maxRows={5}
-                    placeholder={
-                      mode === "聊天"
-                        ? t("输入问题，或上传图片提问…")
-                        : refs.some((i) => i.reply)
-                          ? t("继续描述想调整的地方…")
-                          : split
-                            ? t("描述两部分如何衔接，例如统一光线和背景…")
-                            : refs.length > 1
-                              ? t(
-                                  "例如：保留图 1 的上半身，搭配图 2 的下半身，统一光线和比例…",
-                                )
-                              : ref
-                                ? t("描述要修改的部分…")
-                                : mode === "自动"
-                                  ? t("问点什么，或描述想创作的画面…")
-                                  : t("描述你的画面…")
-                    }
-                  />
-                  <div className="row">
-                    <Input
-                      ref={input}
-                      hidden
-                      type="file"
-                      multiple
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => {
-                        upload(e.target.files);
-                        e.target.value = "";
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => input.current.click()}
-                    >
-                      <Plus />
-                      {ref ? t("追加图片") : t("添加图片")}
-                    </Button>
 
-                    <label className="mode-switch">
-                      <Choice
-                        aria-label={t("发送模式")}
-                        disabled={busy}
-                        value={mode}
-                        onChange={(e) => setMode(e.target.value)}
-                      >
-                        {["自动", "聊天", "绘图"].map((m) => (
-                          <Option value={m} key={m}>
-                            {t(m)}
-                          </Option>
-                        ))}
-                      </Choice>
-                    </label>
-                    {mode !== "聊天" && (
-                      <label>
-                        <Scan />
-                        <Choice
-                          aria-label={t("尺寸")}
-                          disabled={busy}
-                          value={ref ? size : outputSize}
-                          onChange={(e) => setSize(e.target.value)}
+                            <label className="mode-switch">
+                              <Choice
+                                aria-label={t("发送模式")}
+                                disabled={busy}
+                                value={mode}
+                                onChange={(e) => setMode(e.target.value)}
+                              >
+                                {["自动", "聊天", "绘图"].map((m) => (
+                                  <Option value={m} key={m}>
+                                    {t(m)}
+                                  </Option>
+                                ))}
+                              </Choice>
+                            </label>
+                            {mode !== "聊天" && (
+                              <label>
+                                <Scan />
+                                <Choice
+                                  aria-label={t("尺寸")}
+                                  disabled={busy}
+                                  value={ref ? size : outputSize}
+                                  onChange={(e) => setSize(e.target.value)}
+                                >
+                                  {ref && (
+                                    <Option value="original">
+                                      {t("原图尺寸 ·")}{" "}
+                                      {ref.size.replace("x", " × ")}
+                                    </Option>
+                                  )}
+                                  {sizes.map((s) => (
+                                    <Option value={s} key={s}>
+                                      {s.replace("x", " × ")}
+                                    </Option>
+                                  ))}
+                                </Choice>
+                              </label>
+                            )}
+                            {list.length > 0 && (
+                              <Button
+                                type="button"
+                                className="pick-library"
+                                aria-label={t("从作品库选图")}
+                                title={t("从作品库选图")}
+                                disabled={busy || reading}
+                                onClick={() => {
+                                  setLibrarySearch("");
+                                  setCategory("全部");
+                                  changeShape("全部比例");
+                                  choose([]);
+                                  showGallery(true);
+                                }}
+                              >
+                                <Images />
+                              </Button>
+                            )}
+                            {job ? (
+                              <StopButton job={job} />
+                            ) : (
+                              <ComposerPrimitive.Send
+                                render={<Button />}
+                                className="send"
+                                aria-label={
+                                  mode === "聊天"
+                                    ? t("发送")
+                                    : ref
+                                      ? t("生成改图")
+                                      : t("生成")
+                                }
+                                title={
+                                  prefs.shortcut === "ctrlEnter"
+                                    ? t("⌘ / Ctrl + Enter 发送")
+                                    : t("Enter 发送，Shift + Enter 换行")
+                                }
+                                disabled={busy || reading || !prompt.trim()}
+                              >
+                                <ArrowUp />
+                              </ComposerPrimitive.Send>
+                            )}
+                          </div>
+                        </div>
+                      </ComposerPrimitive.Root>
+                      {!refs.length && (
+                        <AuiIf
+                          condition={(state) =>
+                            state.thread.isEmpty && state.composer.isEmpty
+                          }
                         >
-                          {ref && (
-                            <Option value="original">
-                              {t("原图尺寸 ·")} {ref.size.replace("x", " × ")}
-                            </Option>
-                          )}
-                          {sizes.map((s) => (
-                            <Option value={s} key={s}>
-                              {s.replace("x", " × ")}
-                            </Option>
-                          ))}
-                        </Choice>
-                      </label>
-                    )}
-                    {list.length > 0 && (
-                      <Button
-                        type="button"
-                        className="pick-library"
-                        aria-label={t("从作品库选图")}
-                        title={t("从作品库选图")}
-                        disabled={busy || reading}
-                        onClick={() => {
-                          setLibrarySearch("");
-                          setCategory("全部");
-                          changeShape("全部比例");
-                          choose([]);
-                          showGallery(true);
-                        }}
-                      >
-                        <Images />
-                      </Button>
-                    )}
-                    {job ? (
-                      <StopButton job={job} />
-                    ) : (
-                      <ComposerPrimitive.Send
-                        render={<Button />}
-                        className="send"
-                        aria-label={
-                          mode === "聊天"
-                            ? t("发送")
-                            : ref
-                              ? t("生成改图")
-                              : t("生成")
-                        }
-                        title={
-                          prefs.shortcut === "ctrlEnter"
-                            ? t("⌘ / Ctrl + Enter 发送")
-                            : t("Enter 发送，Shift + Enter 换行")
-                        }
-                        disabled={busy || reading || !prompt.trim()}
-                      >
-                        <ArrowUp />
-                      </ComposerPrimitive.Send>
-                    )}
-                  </div>
-                </ComposerPrimitive.Root>
-                {!turns.length && !busy && !refs.length && !prompt && (
-                  <div className="ideas">
-                    {[
-                      [
-                        t("胶片摄影"),
-                        t(
-                          "雨后的东京街头，路面倒映着霓虹灯，35mm 胶片摄影，低饱和色调",
-                        ),
-                      ],
-                      [
-                        t("建筑空间"),
-                        t(
-                          "海岸边的清水混凝土美术馆，午后侧光穿过天窗，长焦建筑摄影",
-                        ),
-                      ],
-                      [
-                        t("水彩插画"),
-                        t(
-                          "山间的小火车驶过茶田，远处云海翻涌，湿画法水彩，保留纸张纹理",
-                        ),
-                      ],
-                    ].map(([name, value], index) => (
-                      <Button
-                        key={name}
-                        aria-label={t(name)}
-                        onClick={() => {
-                          setPrompt(value);
-                          document.querySelector(".composer textarea")?.focus();
-                        }}
-                      >
-                        <i aria-hidden="true" />
-                        <span>
-                          {t(name)}
-                          <small>
-                            {
-                              [t("雨夜霓虹"), t("海岸美术馆"), t("山间列车")][
-                                index
-                              ]
-                            }
-                          </small>
-                        </span>
-                        <ArrowUpRight />
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                          <div className="aui-thread-welcome-suggestions">
+                            <ThreadPrimitive.Suggestions>
+                              {() => <SuggestionItem />}
+                            </ThreadPrimitive.Suggestions>
+                          </div>
+                        </AuiIf>
+                      )}
+                    </div>
+                  </ThreadPrimitive.ViewportFooter>
+                </div>
+              </ThreadPrimitive.Viewport>
             </ThreadPrimitive.Root>
           )}
         </section>

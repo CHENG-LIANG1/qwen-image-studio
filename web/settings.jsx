@@ -70,9 +70,11 @@ export function SettingsDialog({
       Type,
       en ? "Chat text size" : "对话字号",
       [
-        ["15", en ? "Default" : "标准"],
-        ["17", en ? "Large" : "大"],
-        ["19", en ? "Larger" : "特大"],
+        ["14", en ? "Default · 14" : "标准 · 14"],
+        ["13", en ? "Small · 13" : "小 · 13"],
+        ["15", en ? "Medium · 15" : "中 · 15"],
+        ["17", en ? "Large · 17" : "大 · 17"],
+        ["19", en ? "Larger · 19" : "特大 · 19"],
       ],
     ],
     [
@@ -105,7 +107,6 @@ export function SettingsDialog({
             <Button
               key={id}
               aria-pressed={page === id}
-
               onClick={() => setPage(id)}
             >
               <Icon />

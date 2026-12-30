@@ -163,6 +163,34 @@ try {
   await checkWaiting();
   releaseChat();
   await page.locator(".text-reply strong").waitFor();
+  async function checkType(size) {
+    for (const selector of [
+      ".question p",
+      ".text-reply .prose",
+      ".aui-composer-input",
+    ]) {
+      assert.equal(
+        await page
+          .locator(selector)
+          .first()
+          .evaluate((el) => getComputedStyle(el).fontSize),
+        size,
+      );
+    }
+  }
+  await checkType("14px");
+  assert.equal(
+    await page.locator(".aui-thread-viewport-footer .bottom").isVisible(),
+    false,
+  );
+  assert.equal(
+    await page
+      .locator(".text-reply .more")
+      .first()
+      .evaluate((el) => el.offsetWidth),
+    28,
+  );
+
   await page.reload();
   await page.locator(".text-reply strong").waitFor();
   await page.getByRole("textbox").fill("再说一遍");
@@ -191,6 +219,9 @@ try {
   await checkControls();
   assert.match(await page.locator(".prefs-memory").innerText(), /青松/);
   await click("通用");
+  await pick("对话字号", "小 · 13");
+  await checkType("13px");
+  await pick("对话字号", "标准 · 14");
   await pick("界面语言", "English");
   await click("Close");
   await page.reload();
@@ -199,8 +230,12 @@ try {
   await page.getByRole("tooltip").waitFor();
   await more.click();
   const entries = page.getByRole("menuitem");
+  await entries.first().waitFor();
+  await page
+    .locator('[role="menu"]')
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await entries.nth(1).hover();
-  await page.waitForTimeout(180);
+  await entries.nth(1).and(page.locator(":focus")).waitFor();
   assert.equal(
     await page.locator('[role="menuitem"][data-highlighted]').count(),
     1,
@@ -210,10 +245,7 @@ try {
     "none",
   );
   await page.keyboard.press("ArrowDown");
-  assert.equal(
-    await entries.nth(2).evaluate((e) => e === document.activeElement),
-    true,
-  );
+  await entries.nth(2).and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await more.click();
   await page.getByRole("menuitem", { name: "Try again" }).click();
@@ -338,6 +370,15 @@ try {
   await page.locator(".thumb img").waitFor();
   await click("生成改图");
   await page.locator(".answer img").nth(1).waitFor();
+  const firstImageMenu = page
+    .getByRole("button", { name: "图片操作", exact: true })
+    .first();
+  await firstImageMenu.click();
+  await page.getByRole("menuitem", { name: "对比", exact: true }).click();
+  await page.locator(".comparing .answer img").nth(1).waitFor();
+  await firstImageMenu.click();
+  await page.getByRole("menuitem", { name: "单图", exact: true }).click();
+  assert.equal(await page.locator(".comparing").count(), 0);
   await click("新建对话");
   await page.getByRole("textbox").fill("保留这份草稿");
   await page.locator("aside>button").last().click();
@@ -397,6 +438,8 @@ try {
   await page.locator(".thumb img").first().waitFor();
   await click("新建对话");
   await click("胶片摄影");
+  assert.match(await page.getByRole("textbox").inputValue(), /东京/);
+
   assert.equal(await page.locator(".answer img").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
