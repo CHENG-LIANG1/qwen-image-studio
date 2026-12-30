@@ -1,0 +1,19 @@
+/*
+!/.gitignore
+!/README.md
+!/启动 Qwen.command
+!/web/
+/web/*
+!/web/build.mjs
+!/web/clipboard.js
+!/web/combine.jsx
+!/web/jobs.js
+!/web/library.js
+!/web/menu.jsx
+!/web/package.json
+!/web/package-lock.json
+!/web/progress.tsx
+!/web/smoke.mjs
+!/web/studio.css
+!/web/studio.jsx
+!/web/viewer.jsx

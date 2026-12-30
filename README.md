@@ -1,0 +1,52 @@
+# Qwen Image Studio
+
+在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、Radix UI 和 Lucide，推理由本机 stable-diffusion.cpp 的 sd-server 执行。
+
+- 按对话保存创作版本，支持搜索、重命名、删除和草稿恢复。
+- 支持上传、拖放和粘贴 PNG、JPEG、WebP。Google Photos 中请复制图片本身，分享页链接不能直接导入。
+- 多图参考会提交全部输入。两张图片可切换到上下组合，分别调整缩放和位置，预览后将拼合底图作为单张参考图提交。模型可能改变细节。
+- 显示任务阶段、采样进度和中间预览，支持中断、恢复输入和重新生成。
+- 作品库支持搜索、分类、批量删除。大图支持缩放、全屏、滑动对比图 1、下载和继续修改。
+- 原图尺寸按第一张参考图导出。推理限制在约 1 百万像素、长边 1536 以内，完成后缩放至目标尺寸。
+
+## 安装
+
+准备 Node.js 24、npm 和兼容的 macOS arm64 环境。以下命令在项目根目录执行。
+
+```sh
+mkdir -p bin models outputs
+(cd web && npm ci && npm run build)
+```
+
+将 [stable-diffusion.cpp 的 macOS arm64 发行包](https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip) 解压到 bin，确认 bin/sd-server 和 bin/libstable-diffusion.dylib 在同一目录。其他版本的参数和任务 API 可能有差异。
+
+将以下四个文件放入 models 目录。下载前请查看各项目的授权条款。
+
+| 来源 | 本地文件名 |
+| --- | --- |
+| [Qwen Image 2.1 Turbo GGUF](https://huggingface.co/DogukanUrker/Qwen-Image-2.1-Turbo-GGUF) | qwen-image-2.1-turbo-Q4_K_S.gguf |
+| [Qwen3 VL 8B GGUF](https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF) | Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf |
+| [视觉投影](https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF) | mmproj-F16.gguf |
+| [Qwen Image VAE](https://huggingface.co/Comfy-Org/Qwen-Image-2.1/tree/main/vae) | qwen_image_2.1_vae_bf16.safetensors |
+
+```sh
+./启动\ Qwen.command
+```
+
+在浏览器打开 [本地工作台](http://127.0.0.1:8368/)。在终端按 Ctrl+C 停止服务。前端有改动时重新运行构建并刷新页面。
+
+## 存储与隐私
+
+启动脚本只监听本机地址。作品、参考图和草稿保存在当前浏览器的 IndexedDB 中，清除网站数据会丢失记录。删除对话会一并移除对应作品库记录，其他作品已保存的参考图副本、下载文件和服务器输出仍可能保留。粘贴受支持的远程图片地址时，浏览器需要请求图片来源。
+
+仓库不包含模型、运行时、构建产物或个人素材。请避免公开分享含本机素材的构建文件。
+
+## 测试
+
+安装 Google Chrome 后运行以下命令。测试使用独立的浏览器上下文、合成色块和模拟任务接口，无需启动模型。
+
+```sh
+cd web
+npm run build
+npm test
+```

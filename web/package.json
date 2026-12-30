@@ -1,0 +1,27 @@
+{
+  "name": "qwen-image-studio",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@assistant-ui/react": "^0.16.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.97.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "yet-another-react-lightbox": "^3.33.3"
+  },
+  "private": true
+}
