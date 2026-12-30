@@ -1,3 +1,12 @@
+import {
+  active,
+  find,
+  status,
+  select,
+  manageDownload,
+  imageConfig,
+  chatFiles,
+} from "./model-manager.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -12,6 +21,8 @@ const token = randomUUID(),
     Authorization: "Bearer " + token,
     "Content-Type": "application/json",
   };
+let switching = null,
+  loaded = false;
 let child,
   idle,
   running = false;
@@ -25,7 +36,8 @@ async function release() {
   await done;
   clearTimeout(timer);
 }
-async function ready(signal) {
+async function ready(signal, id = active.chat) {
+  const [llm, vision] = chatFiles(id);
   if (!child) {
     const proc = spawn(
       "bin/llama/llama-server",
@@ -35,9 +47,9 @@ async function ready(signal) {
         "--port",
         "8370",
         "-m",
-        "models/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+        llm,
         "--mmproj",
-        "models/mmproj-F16.gguf",
+        vision,
         "-c",
         "8192",
         "-np",
@@ -54,7 +66,10 @@ async function ready(signal) {
     );
     child = proc;
     const clear = () => {
-      if (proc === child) child = null;
+      if (proc === child) {
+        child = null;
+        loaded = false;
+      }
     };
     proc.once("exit", clear);
     proc.once("error", clear);
@@ -67,6 +82,7 @@ async function ready(signal) {
       signal,
     }).catch(() => null);
     if (result?.ok) {
+      loaded = true;
       await result.body.cancel();
       return;
     }
@@ -216,10 +232,38 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(204).end();
     return;
   }
-  if (req.method !== "POST" || !["/chat", "/release"].includes(req.url)) {
-    res.writeHead(404).end();
-    return;
+  const action = req.url.match(
+    /^\/models\/(download|pause|activate)\/([A-Za-z0-9_]+)$/,
+  );
+  function json(value, code = 200) {
+    res
+      .writeHead(code, { "Content-Type": "application/json" })
+      .end(JSON.stringify(value));
   }
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  if (req.url === "/models") {
+    try {
+      return json({
+        ...(await status(child?.pid)),
+        loaded,
+        switching,
+        loading: !!child && !loaded,
+        running,
+      });
+    } catch {
+      return json({ error: "unavailable" }, 500);
+    }
+  }
+  if (action && action[1] !== "activate") {
+    try {
+      manageDownload(action[1], find(action[2]));
+      return json({ ok: true });
+    } catch (e) {
+      return json({ error: e.message }, 400);
+    }
+  }
+  if (!action && !["/chat", "/release"].includes(req.url))
+    return json({ error: "unknown" }, 404);
   if (running) {
     res.writeHead(409).end("另一窗口正在使用问答模型");
     return;
@@ -233,10 +277,31 @@ const server = http.createServer(async (req, res) => {
     AbortSignal.timeout(900000),
   ]);
   try {
+    if (action) {
+      const row = find(action[2]);
+      switching = row.id;
+      if (row.type === "image") {
+        await imageConfig(row.id);
+        select(row);
+      } else {
+        await release();
+        try {
+          await ready(signal, row.id);
+          select(row);
+        } catch (e) {
+          await release();
+          throw e;
+        }
+      }
+      return json({ ok: true });
+    }
     if (req.url === "/release") {
       await release();
-      res.writeHead(204).end();
-      return;
+      return json({
+        id: active.image,
+        model: await imageConfig(active.image),
+        name: find(active.image).name,
+      });
     }
     let size = 0,
       parts = [];
@@ -264,7 +329,10 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
     const emit = (studio) =>
       res.write("data: " + JSON.stringify({ studio }) + "\n\n");
-    emit({ stage: child ? "checking" : "loading" });
+    emit({
+      stage: child ? "checking" : "loading",
+      model: find(active.chat).name,
+    });
     await ready(signal);
     emit({ stage: "budget" });
     const context = await prepare(messages, prior, language, signal, emit);
@@ -276,10 +344,12 @@ const server = http.createServer(async (req, res) => {
     for await (const chunk of upstream.body) res.write(chunk);
     res.end();
   } catch (e) {
+    if (action) return json({ error: e.message }, 400);
     if (!res.headersSent) res.writeHead(503).end(e.message);
     else if (!res.destroyed)
       res.end("data: " + JSON.stringify({ error: e.message }) + "\n\n");
   } finally {
+    switching = null;
     running = false;
     if (child)
       idle = setTimeout(async () => {

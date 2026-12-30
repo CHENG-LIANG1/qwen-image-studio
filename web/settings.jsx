@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Models } from "./models";
+import { Boxes, MessageSquare, Settings2 } from "lucide-react";
+import { Button, Choice, Option } from "./controls";
 import { Dialog } from "radix-ui";
 import {
   Languages,
@@ -10,6 +14,9 @@ import {
 } from "lucide-react";
 import { language, t } from "./locale";
 export function SettingsDialog({
+  initial,
+  models,
+  job,
   prefs,
   update,
   memory,
@@ -19,6 +26,13 @@ export function SettingsDialog({
   busy,
 }) {
   const en = language === "en";
+  const [page, setPage] = useState(initial);
+  const sections = [
+    ["general", Settings2, en ? "General" : "通用"],
+    ["chat", MessageSquare, en ? "Chat" : "聊天"],
+    ["models", Boxes, en ? "Models" : "模型管理"],
+    ["memory", Brain, en ? "Memory" : "对话记忆"],
+  ];
   const rows = [
     [
       "language",
@@ -74,77 +88,119 @@ export function SettingsDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="overlay prefs-overlay" />
-        <Dialog.Content className="decision preferences">
-          <div className="prefs-title">
-            <Dialog.Title>{t("设置")}</Dialog.Title>
-            <Dialog.Close aria-label={t("关闭")}>
-              <X />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description>
-            {en
-              ? "Changes are saved in this browser."
-              : "更改会自动保存在当前浏览器。"}
-          </Dialog.Description>
-          {rows.map(([key, Icon, label, options]) => (
-            <label key={key}>
-              <Icon />
-              {label}
-              <select
-                aria-label={label}
-                value={prefs[key] || options[0][0]}
-                onChange={(e) => update({ [key]: e.target.value })}
+        <Dialog.Content className="preferences settings-page">
+          <div className="settings-nav">
+            <div className="prefs-title">
+              <Dialog.Title>{t("设置")}</Dialog.Title>
+            </div>
+            {sections.map(([id, Icon, name]) => (
+              <Button
+                key={id}
+                aria-pressed={page === id}
+                title={name}
+                onClick={() => setPage(id)}
               >
-                {options.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <div className="prefs-memory">
-            <b>
-              <Brain />
-              {en ? "Conversation memory" : "对话记忆"}
-              <small>8,192 tokens</small>
-            </b>
-            <p>
-              {en
-                ? "Earlier turns are summarized automatically as context fills. The full chat stays available."
-                : "上下文接近上限时自动总结较早的对话，保留完整聊天记录。"}
-            </p>
-            {usage > 0 && (
-              <>
-                <div className="memory-gauge">
-                  <div
-                    style={{ width: Math.min(100, (usage / 8192) * 100) + "%" }}
-                  />
-                </div>
+                <Icon />
+                <span>{name}</span>
+              </Button>
+            ))}
+          </div>
+          <section className="settings-main" key={page}>
+            <div className="prefs-title">
+              <h2>{sections.find((i) => i[0] === page)[2]}</h2>{" "}
+              <Dialog.Close asChild aria-label={t("关闭")}>
+                <Button>
+                  <X />
+                </Button>
+              </Dialog.Close>
+            </div>{" "}
+            <Dialog.Description>
+              {page === "models" ? (
+                en ? (
+                  "Model selection applies to this Mac."
+                ) : (
+                  "模型选择对这台 Mac 上的所有工作台窗口生效。"
+                )
+              ) : (
+                <>
+                  {en
+                    ? "Changes are saved in this browser."
+                    : "更改会自动保存在当前浏览器。"}
+                </>
+              )}
+            </Dialog.Description>
+            {page === "models" && <Models state={models} job={job} />}
+            {rows
+              .filter(([id]) =>
+                page === "general"
+                  ? ["language", "fontSize"].includes(id)
+                  : page === "chat" &&
+                    ["style", "shortcut", "defaultMode"].includes(id),
+              )
+              .map(([key, Icon, label, options]) => (
+                <label key={key}>
+                  <Icon />
+                  {label}
+                  <Choice
+                    aria-label={label}
+                    value={prefs[key] || options[0][0]}
+                    onChange={(e) => update({ [key]: e.target.value })}
+                  >
+                    {options.map(([id, name]) => (
+                      <Option key={id} value={id}>
+                        {name}
+                      </Option>
+                    ))}
+                  </Choice>
+                </label>
+              ))}
+            {page === "memory" && (
+              <div className="prefs-memory">
+                <b>
+                  <Brain />
+                  {en ? "Conversation memory" : "对话记忆"}
+                  <small>8,192 tokens</small>
+                </b>
                 <p>
                   {en
-                    ? "Last request · estimated input"
-                    : "上次问答 · 预计输入"}{" "}
-                  {usage.toLocaleString()} / 8,192 tokens
+                    ? "Earlier turns are summarized automatically as context fills. The full chat stays available."
+                    : "上下文接近上限时自动总结较早的对话，保留完整聊天记录。"}
                 </p>
-              </>
+                {usage > 0 && (
+                  <>
+                    <div className="memory-gauge">
+                      <div
+                        style={{
+                          width: Math.min(100, (usage / 8192) * 100) + "%",
+                        }}
+                      />
+                    </div>
+                    <p>
+                      {en
+                        ? "Last request · estimated input"
+                        : "上次问答 · 预计输入"}{" "}
+                      {usage.toLocaleString()} / 8,192 tokens
+                    </p>
+                  </>
+                )}
+                {memory && (
+                  <>
+                    <details open>
+                      <summary>
+                        {en
+                          ? "Summary · " + memory.ids.length + " turns"
+                          : "前 " + memory.ids.length + " 轮摘要"}
+                      </summary>
+                      <p>{memory.summary}</p>
+                    </details>
+                    <Button disabled={busy} onClick={clear}>
+                      {en ? "Clear summary" : "清除摘要"}
+                    </Button>
+                  </>
+                )}
+              </div>
             )}
-            {memory && (
-              <>
-                <details open>
-                  <summary>
-                    {en
-                      ? "Summary · " + memory.ids.length + " turns"
-                      : "前 " + memory.ids.length + " 轮摘要"}
-                  </summary>
-                  <p>{memory.summary}</p>
-                </details>
-                <button disabled={busy} onClick={clear}>
-                  {en ? "Clear summary" : "清除摘要"}
-                </button>
-              </>
-            )}
-          </div>
+          </section>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -1,5 +1,6 @@
+import { Button, Range } from "./controls";
 import { t, language } from "./locale";
-import Lightbox from "yet-another-react-lightbox";
+import Lightbox, { useController } from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen";
 import {
@@ -44,15 +45,15 @@ function Details({ image, inputs, inspect, close, actions }) {
     >
       <div className="row">
         <strong>{t("作品详情")}</strong>
-        <button aria-label={t("收起详情")} onClick={close}>
+        <Button aria-label={t("收起详情")} onClick={close}>
           <X />
-        </button>
+        </Button>
       </div>
       {image.prompt && (
         <>
           <h3>{t("提示词")}</h3>
           <p>{image.prompt}</p>
-          <button
+          <Button
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(image.prompt);
@@ -64,7 +65,7 @@ function Details({ image, inputs, inspect, close, actions }) {
           >
             {status === t("已复制") ? <Check /> : <Copy />}
             {status || t("复制提示词")}
-          </button>
+          </Button>
         </>
       )}
       {actions}
@@ -110,15 +111,41 @@ function Details({ image, inputs, inspect, close, actions }) {
           <h3>{t("与参考图对比")}</h3>
           <div className="source-list">
             {inputs.map((source, n) => (
-              <button key={n} onClick={() => inspect(n)}>
+              <Button key={n} onClick={() => inspect(n)}>
                 <img src={source.src} alt="" />
                 {t("图")} {n + 1}
-              </button>
+              </Button>
             ))}
           </div>
         </>
       )}
     </section>
+  );
+}
+function ViewerControl({ action, disabled }) {
+  const controls = useController();
+  const [label, Icon] =
+    action === "close"
+      ? [t("关闭"), X]
+      : action === "prev"
+        ? [t("上一张"), ChevronLeft]
+        : [t("下一张"), ChevronRight];
+  return (
+    <Button
+      disabled={disabled}
+      className={
+        "yarl__button" +
+        (action === "close" ? "" : " yarl__navigation_" + action)
+      }
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        controls[action]();
+      }}
+    >
+      <Icon />
+    </Button>
   );
 }
 export function Viewer({ viewer, close, edit, busy, actions }) {
@@ -214,7 +241,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
             )}
             <span>{current.size?.replace("x", " × ")}</span>
           </div>,
-          <button
+          <Button
             key="detail"
             title={t("作品详情")}
             aria-label={t("作品详情")}
@@ -225,9 +252,9 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
             }}
           >
             <Info />
-          </button>,
+          </Button>,
           before && (
-            <button
+            <Button
               key="compare"
               aria-label={t("原图对比")}
               title={t("原图对比")}
@@ -238,33 +265,33 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
               }}
             >
               <Columns2 />
-            </button>
+            </Button>
           ),
           !compare && (
             <div className="scale-tools" key="zoomTools">
-              <button
+              <Button
                 aria-label={t("缩小")}
                 disabled={scale <= 1}
                 onClick={() => zoom.current?.zoomOut()}
               >
                 <Minus />
-              </button>
-              <button
+              </Button>
+              <Button
                 aria-label={t("适应窗口")}
                 title={t("适应窗口")}
                 onClick={() => zoom.current?.changeZoom(1)}
               >
                 {Math.round(scale * 100)}%
-              </button>
-              <button
+              </Button>
+              <Button
                 aria-label={t("放大")}
                 onClick={() => zoom.current?.zoomIn()}
               >
                 <Plus />
-              </button>
+              </Button>
             </div>
           ),
-          <button
+          <Button
             className="viewer-edit"
             key="edit"
             aria-label={t("继续修改")}
@@ -276,30 +303,48 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
           >
             <PencilLine />
             <span>{t("继续修改")}</span>
-          </button>,
-          <a
-            key="save"
-            href={current.src}
-            download={downloadName(current, index)}
-            aria-label={t("下载")}
-            title={t("下载")}
-          >
-            <Download />
-          </a>,
+          </Button>,
+          <Button key="save" asChild>
+            <a
+              href={current.src}
+              download={downloadName(current, index)}
+              aria-label={t("下载")}
+              title={t("下载")}
+            >
+              <Download />
+            </a>
+          </Button>,
           "fullscreen",
           "close",
         ],
       }}
       render={{
         buttonZoom: () => null,
-        ...(single || compare
-          ? { buttonPrev: () => null, buttonNext: () => null }
-          : {}),
-        iconPrev: () => <ChevronLeft />,
-        iconNext: () => <ChevronRight />,
-        iconClose: () => <X />,
-        iconEnterFullscreen: () => <Maximize />,
-        iconExitFullscreen: () => <Minimize />,
+        buttonPrev: () =>
+          single || compare ? null : (
+            <ViewerControl action="prev" disabled={index === 0} />
+          ),
+        buttonNext: () =>
+          single || compare ? null : (
+            <ViewerControl
+              action="next"
+              disabled={index === images.length - 1}
+            />
+          ),
+        buttonClose: () => <ViewerControl key="close" action="close" />,
+        buttonFullscreen: ({ fullscreen, disabled, enter, exit }) => {
+          const label = fullscreen ? t("退出全屏") : t("全屏");
+          return disabled ? null : (
+            <Button
+              className="yarl__button"
+              title={label}
+              aria-label={label}
+              onClick={fullscreen ? exit : enter}
+            >
+              {fullscreen ? <Minimize /> : <Maximize />}
+            </Button>
+          );
+        },
         controls: () => (
           <>
             {details && (
@@ -329,8 +374,7 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                 </span>
                 <span>{t("结果")}</span>
                 <i />
-                <input
-                  type="range"
+                <Range
                   aria-label={t("对比分界")}
                   value={divider}
                   min="0"
@@ -346,14 +390,14 @@ export function Viewer({ viewer, close, edit, busy, actions }) {
                 onClick={(e) => e.stopPropagation()}
               >
                 {images.map((image, n) => (
-                  <button
+                  <Button
                     key={n}
                     aria-current={index === n}
                     aria-label={t("查看第 ") + (n + 1) + t(" 张")}
                     onClick={() => setIndex(n)}
                   >
                     <img loading="lazy" alt="" src={image.src} />
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

@@ -9,6 +9,20 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
+  async function checkControls() {
+    const missing = await page
+      .locator(
+        "button:visible:not([data-slot]),input:visible:not([data-slot]):not([aria-hidden=true]),textarea:visible:not([data-slot]),select:visible:not([aria-hidden=true])",
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((n) => [
+          n.tagName,
+          n.className,
+          n.getAttribute("aria-label"),
+        ]),
+      );
+    assert.deepEqual(missing, []);
+  }
   const slider = (name) => page.getByRole("slider", { name, exact: true });
   let sent,
     job = 0;
@@ -16,9 +30,17 @@ try {
   await page.route("http://localhost:8368/", (route) =>
     route.fulfill({ body: html, contentType: "text/html" }),
   );
+  const pick = async (name, value) => {
+    await page.getByRole("combobox", { name, exact: true }).click();
+    await page.getByRole("option", { name: value, exact: true }).click();
+  };
   const conversations = [],
     requests = [];
   await page.route("http://127.0.0.1:8369/**", (r) => {
+    if (r.request().url().endsWith("/models"))
+      return r.fulfill({
+        json: { active: {}, models: [], rss: { chat: 0, image: 0 }, free: 0 },
+      });
     if (r.request().url().endsWith("/release"))
       return r.fulfill({ status: 204 });
     const messages = r.request().postDataJSON().messages;
@@ -66,9 +88,15 @@ try {
   assert.equal(conversations[1][1].content, "记住名字青松");
   assert.match(conversations[1][2].content, /青松/);
   await page.reload();
+  await checkControls();
   await click("查看摘要");
+  await click("模型管理");
+  await click("生图模型");
+  await click("对话记忆");
+  await checkControls();
   assert.match(await page.locator(".prefs-memory").innerText(), /青松/);
-  await page.getByLabel("界面语言").selectOption("en");
+  await click("通用");
+  await pick("界面语言", "English");
   await click("Close");
   await page.reload();
   await page.locator(".text-reply .more").last().click();
@@ -86,8 +114,10 @@ try {
   assert.equal(await page.getByRole("textbox").inputValue(), "记住名字青松");
   await page.getByRole("textbox").fill("");
   await click("Settings");
+  await click("Memory");
   await click("Clear summary");
-  await page.getByLabel("Language").selectOption("zh");
+  await click("General");
+  await pick("Language", "简体中文");
   await click("关闭");
   await click("回答操作");
   await page.getByRole("menuitem", { name: "引用回答" }).click();
@@ -113,23 +143,25 @@ try {
       buffer: Buffer.from(data, "base64"),
     })),
   );
-  await page.getByLabel("组合方式").selectOption("split");
+  await pick("组合方式", "上下组合");
   await slider("缩放").press("ArrowRight");
+  await checkControls();
   await click("下图");
   await slider("垂直").press("ArrowLeft");
   await page.getByRole("textbox").fill("几何拼贴");
   await page.waitForTimeout(250);
   await page.reload();
   await slider("缩放").waitFor();
-  assert.equal(await slider("缩放").inputValue(), "101");
+  assert.equal(await slider("缩放").getAttribute("aria-valuenow"), "101");
   await click("下图");
-  assert.equal(await slider("垂直").inputValue(), "99");
+  assert.equal(await slider("垂直").getAttribute("aria-valuenow"), "99");
   assert.equal(await page.getByRole("textbox").inputValue(), "几何拼贴");
   await page.locator(".combine img").waitFor();
   const preview = await page.locator(".combine img").getAttribute("src");
   await click("生成改图");
   await page.locator(".answer img").first().click();
   assert.ok(sent.ref_images[0] === preview);
+  await checkControls();
   await click("作品详情");
   await page.locator(".source-list button").nth(1).click();
   assert.ok(
@@ -140,13 +172,14 @@ try {
   await click("原图对比");
   await click("原图对比");
   await slider("对比分界").press("ArrowRight");
-  assert.equal(await slider("对比分界").inputValue(), "51");
+  assert.equal(await slider("对比分界").getAttribute("aria-valuenow"), "51");
   await click("关闭");
   await page.locator("aside>button").last().click();
+  await checkControls();
   await click("方格视图");
   await page.locator(".grid.squares").first().waitFor();
   await slider("缩略图大小").press("ArrowRight");
-  await page.getByLabel("按比例筛选").selectOption("竖图");
+  await pick("按比例筛选", "竖图");
   await page.getByLabel("搜索作品").fill("no-matching-work");
   await click("清除筛选");
   await click("方格视图");
@@ -172,6 +205,9 @@ try {
   await page.getByRole("textbox").fill("保留这份草稿");
   await page.locator("aside>button").last().click();
   await page.locator(".grid article").first().locator("img").click();
+  await checkControls();
+  await click("下一张");
+  await click("上一张");
   await click("追问这张图");
   await page.locator(".reply-banner").waitFor();
   await page.getByRole("textbox").fill("切换成蓝色");

@@ -4,7 +4,8 @@ export async function unload() {
     method: "POST",
     signal: AbortSignal.timeout(9000),
   }).catch(() => null);
-  if (res && !res.ok) throw Error((await res.text()) || "问答服务正在使用中");
+  if (res && !res.ok) throw Error("模型服务暂不可用");
+  if (res && res.status !== 204) return res.json();
 }
 export function route(text, mode, refs, turns) {
   const q = text.trim();

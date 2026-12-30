@@ -22,3 +22,12 @@
 
 !/web/locale.js
 !/web/settings.jsx
+!/model-manager.mjs
+!/weights.json
+!/web/models.jsx
+!/web/controls.jsx
+!/web/ui/
+/web/ui/*
+!/web/ui/LICENSE
+!/web/ui/*.tsx
+!/web/ui/utils.ts

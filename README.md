@@ -2,7 +2,7 @@
 
 Open **设置 → 界面语言 → English** to switch the interface. Settings also control the default mode, send shortcut, text size and response style. The local assistant summarizes earlier turns as the context fills. Open **Settings → Conversation memory** to inspect or clear the summary without deleting the original chat.
 
-在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、Radix UI 和 Lucide，图片由本机 stable-diffusion.cpp 生成，文字和看图问答由 llama.cpp 加载 Qwen3-VL-8B-Instruct 执行。
+在 Apple Silicon Mac 上通过浏览器使用 Qwen-Image 2.1 Turbo。前端采用 React、Assistant UI、shadcn/ui、Radix UI 和 Lucide，图片由本机 stable-diffusion.cpp 生成，文字和看图问答由 llama.cpp 加载 Qwen3-VL-8B-Instruct 执行。
 
 - 默认自动判断聊天、生图或改图，也可在输入框切换到「聊天」或「绘图」。Enter 发送，Shift + Enter 换行。回答支持流式显示、中断、Markdown、引用和转为绘图提示词。
 - 在左下角「设置」切换简体中文和 English，调整新对话默认模式、发送快捷键、对话字号和回答风格。可编辑旧问题后另发一轮，或重新回答。
@@ -51,6 +51,14 @@ tar -xzf ~/Downloads/llama-b13815-bin-macos-arm64.tar.gz -C bin/llama --strip-co
 ```
 
 在浏览器打开 [本地工作台](http://127.0.0.1:8368/)。在终端按 Ctrl+C 停止服务。前端有改动时重新运行构建并刷新页面。
+
+## 模型管理 / Models
+
+进入「设置 → 模型管理」，分别管理聊天和生图模型。列表显示主文件大小、包含共享组件的总大小和剩余下载量。点模型名旁的链接查看来源与许可。一次下载一个模型，暂停后可继续。下载器从 Hugging Face 拉取 `weights.json` 中指定的版本，校验大小和 SHA-256 后才安装。已存在的本地文件按大小识别。
+
+模型选择保存在本机 `models/studio-models.json`，各窗口共用。聊天模型加载成功后切换，生图模型在下次生成时加载。进程常驻内存（RSS）包含推理程序，可能无法反映全部 GPU 占用。服务未提供进度总量时显示动态进度条。
+
+Open **Settings → Models** to download, pause, resume and select chat or image models. Check the source link for license terms. Downloads use pinned Hugging Face revisions and SHA-256 checks. Totals include shared files. Selection applies across local windows. Chat models load on activation and unload after 90 seconds of inactivity. Image models load on the next generation. Process RSS may exclude GPU allocations. Progress bars are indeterminate when the runtime reports no total.
 
 ## 存储与隐私
 

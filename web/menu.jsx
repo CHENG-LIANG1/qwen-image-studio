@@ -1,32 +1,44 @@
+import { Button, Input } from "./controls";
 import { t } from "./locale";
 import { Children } from "react";
-import { DropdownMenu } from "radix-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Ellipsis } from "lucide-react";
 export function More({ label, children }) {
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger className="more" aria-label={label} title={label}>
-        <Ellipsis />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu"
-          align="end"
-          sideOffset={5}
-          collisionPadding={10}
-        >
-          {Children.map(
-            children,
-            (child) =>
-              child && (
-                <DropdownMenu.Item asChild disabled={child.props.disabled}>
-                  {child}
-                </DropdownMenu.Item>
-              ),
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        asChild
+        className="more"
+        aria-label={label}
+        title={label}
+      >
+        <Button>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent
+        className="menu"
+        align="end"
+        sideOffset={5}
+        collisionPadding={10}
+      >
+        {Children.map(
+          children,
+          (child) =>
+            child && (
+              <DropdownMenuItem asChild disabled={child.props.disabled}>
+                {child}
+              </DropdownMenuItem>
+            ),
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 import { Dialog } from "radix-ui";
@@ -53,7 +65,7 @@ export function Decision({ config, finish }) {
             }}
           >
             {editing && (
-              <input
+              <Input
                 aria-label={t("对话名称")}
                 maxLength={120}
                 value={name}
@@ -61,13 +73,15 @@ export function Decision({ config, finish }) {
               />
             )}
             <div className="row">
-              <Dialog.Close type="button">{t("取消")}</Dialog.Close>
-              <button
+              <Dialog.Close asChild type="button">
+                <Button>{t("取消")}</Button>
+              </Dialog.Close>
+              <Button
                 className={editing ? "save" : "danger"}
                 disabled={editing && !name.trim()}
               >
                 {editing ? t("保存") : t("删除")}
-              </button>
+              </Button>
             </div>
           </form>
         </Dialog.Content>

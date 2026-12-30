@@ -1,0 +1,80 @@
+{
+  "q2": [
+    "Qwen3-VL-2B-Instruct-Q4_K_M.gguf",
+    1107410624,
+    "858fcf2a39dc73b26dd86592cb0a5f949b59d1edb365d1dea98e46b02e955e56",
+    "unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/8dcb98e52a1d1d02dce9249e5ab15bae8121c666/Qwen3-VL-2B-Instruct-Q4_K_M.gguf"
+  ],
+  "v2": [
+    "mmproj-2B-F16.gguf",
+    819395232,
+    "cd5a851d3928697fa1bd76d459d2cc409b6cf40c9d9682b2f5c8e7c6a9f9630f",
+    "unsloth/Qwen3-VL-2B-Instruct-GGUF/resolve/8dcb98e52a1d1d02dce9249e5ab15bae8121c666/mmproj-F16.gguf"
+  ],
+  "q4": [
+    "Qwen3-VL-4B-Instruct-Q4_K_M.gguf",
+    2497282336,
+    "d4dcd426bfba75752a312b266b80fec8136fbaca13c62d93b7ac41fa67f0492b",
+    "unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/Qwen3-VL-4B-Instruct-Q4_K_M.gguf"
+  ],
+  "v4": [
+    "mmproj-4B-F16.gguf",
+    836180640,
+    "1b9f4e92f0fbda14d7d7b58baed86039b8a980fe503d9d6a9393f25c0028f1fc",
+    "unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/mmproj-F16.gguf"
+  ],
+  "q8": [
+    "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+    5148699488,
+    "e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e",
+    "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf"
+  ],
+  "v8": [
+    "mmproj-F16.gguf",
+    1159030336,
+    "d406d03ebabefdef86a2c86bf0c1b65f9e046f7a81c218f25de4931b46a07fc4",
+    "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/mmproj-F16.gguf"
+  ],
+  "Q3_K_S": [
+    "qwen-image-2.1-turbo-Q3_K_S.gguf",
+    3110431776,
+    "078c9baf4c51adb365102e818980627302bc85bcf5067bfe92da203b723b61c4",
+    "DogukanUrker/Qwen-Image-2.1-Turbo-GGUF/resolve/fdfe07bb0a774b8071c0e61bcc0cb296a6f2a8ea/qwen-image-2.1-turbo-Q3_K_S.gguf"
+  ],
+  "Q4_K_S": [
+    "qwen-image-2.1-turbo-Q4_K_S.gguf",
+    4050916384,
+    "f8d5611b495848b632f8ae14dc7da6525fe2796eb80998f8dee5e04d0a2f69eb",
+    "DogukanUrker/Qwen-Image-2.1-Turbo-GGUF/resolve/fdfe07bb0a774b8071c0e61bcc0cb296a6f2a8ea/qwen-image-2.1-turbo-Q4_K_S.gguf"
+  ],
+  "Q6_K": [
+    "qwen-image-2.1-turbo-Q6_K.gguf",
+    5876562976,
+    "a61e8bfe4318a2df2a2321bfaa23796eb157d184fa53200539507cea5555658d",
+    "DogukanUrker/Qwen-Image-2.1-Turbo-GGUF/resolve/fdfe07bb0a774b8071c0e61bcc0cb296a6f2a8ea/qwen-image-2.1-turbo-Q6_K.gguf"
+  ],
+  "vae": [
+    "qwen_image_2.1_vae_bf16.safetensors",
+    675509688,
+    "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+    "Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors"
+  ],
+  "klein": [
+    "flux-2-klein-4b-Q4_K_M.gguf",
+    2604311104,
+    "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15",
+    "unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf"
+  ],
+  "q4text": [
+    "Qwen3-4B-Q4_K_M.gguf",
+    2497281312,
+    "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+    "unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
+  ],
+  "fluxvae": [
+    "flux2-vae.safetensors",
+    336211292,
+    "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+    "Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors"
+  ]
+}

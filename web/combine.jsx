@@ -1,3 +1,4 @@
+import { Button, Choice, Option, Range } from "./controls";
 import { t } from "./locale";
 import { useEffect, useState } from "react";
 import { renderSize } from "./library";
@@ -66,22 +67,22 @@ export function Combination({ images, size, split, change, update, preview }) {
     <div className="combine">
       <label>
         {t("组合方式")}
-        <select
+        <Choice
           aria-label={t("组合方式")}
           value={split ? "split" : "auto"}
           onChange={(e) => change(e.target.value === "split" ? 50 : 0)}
         >
-          <option value="auto">{t("多图参考")}</option>
-          <option value="split">{t("上下组合")}</option>
-        </select>
+          <Option value="auto">{t("多图参考")}</Option>
+          <Option value="split">{t("上下组合")}</Option>
+        </Choice>
       </label>
       {split > 0 && (
         <>
           <label>
             {t("图 1 上方")} {split}%
-            <input
+            <Range
               aria-label={t("上下分界")}
-              type="range"
+
               min={10}
               max={90}
               value={split}
@@ -93,16 +94,16 @@ export function Combination({ images, size, split, change, update, preview }) {
             <div className="crop-fields">
               <div className="row">
                 {[t("上图"), t("下图")].map((name, i) => (
-                  <button
+                  <Button
                     key={i}
                     type="button"
                     aria-pressed={i === layer}
                     onClick={() => pick(i)}
                   >
                     {name}
-                  </button>
+                  </Button>
                 ))}
-                <button
+                <Button
                   type="button"
                   onClick={() =>
                     update(
@@ -113,7 +114,7 @@ export function Combination({ images, size, split, change, update, preview }) {
                   }
                 >
                   {t("重置")}
-                </button>
+                </Button>
               </div>
               {[
                 ["zoom", t("缩放"), 100, 250, 100],
@@ -124,9 +125,9 @@ export function Combination({ images, size, split, change, update, preview }) {
                 return (
                   <label key={key}>
                     {title}
-                    <input
+                    <Range
                       aria-label={title}
-                      type="range"
+
                       min={min}
                       max={max}
                       value={value}
@@ -152,7 +153,7 @@ export function Combination({ images, size, split, change, update, preview }) {
               })}
             </div>
             {source && (
-              <button
+              <Button
                 type="button"
                 onClick={() =>
                   preview([{ src: source, size: renderSize(size) }])
@@ -160,7 +161,7 @@ export function Combination({ images, size, split, change, update, preview }) {
               >
                 <img src={source} alt={t("拼合底图")} />
                 <Expand />
-              </button>
+              </Button>
             )}
           </div>
         </>

@@ -12,12 +12,13 @@ export async function request(path, options) {
     );
   return data;
 }
-export function submit({ prompt, size, photos }) {
+export function submit({ prompt, size, photos, model }) {
   const [width, height] = size.split("x").map(Number);
   return request("img_gen", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      model,
       prompt,
       width,
       height,
@@ -25,15 +26,22 @@ export function submit({ prompt, size, photos }) {
       preview: "proj",
       preview_interval: 1,
       seed: -1,
-      sample_params: {
-        sample_steps: 8,
-        sample_method: "euler",
-        guidance: { txt_cfg: 1, img_cfg: 1 },
-        custom_sigmas: [
-          1, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568,
-          0,
-        ],
-      },
+      sample_params:
+        model?.recipe === "flux2-klein-4b"
+          ? {
+              sample_steps: 4,
+              sample_method: "euler",
+              guidance: { txt_cfg: 1, img_cfg: 1 },
+            }
+          : {
+              sample_steps: 8,
+              sample_method: "euler",
+              guidance: { txt_cfg: 1, img_cfg: 1 },
+              custom_sigmas: [
+                1, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534,
+                0.414568, 0,
+              ],
+            },
     }),
   });
 }
